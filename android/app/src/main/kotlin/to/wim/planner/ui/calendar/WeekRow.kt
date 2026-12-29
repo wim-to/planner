@@ -1,5 +1,6 @@
 package to.wim.planner.ui.calendar
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -95,6 +96,7 @@ internal fun DayTile(day: LocalDate, today: LocalDate, look: DayLook, shape: Sha
         look == DayLook.RANGE -> scheme.primaryContainer to scheme.onPrimaryContainer
         else -> calendarTones().tile to scheme.onSurface
     }
+    val shown by animateColorAsState(fill, MaterialTheme.motionScheme.fastEffectsSpec(), label = "day")
     // On the chosen day today's circle turns round: the tile already is in the accent colour.
     val inverse = look == DayLook.CHOSEN && !hovered
     val weekday = when {
@@ -103,7 +105,7 @@ internal fun DayTile(day: LocalDate, today: LocalDate, look: DayLook, shape: Sha
         else -> scheme.onSurfaceVariant
     }
     Column(
-        modifier.height(textHeight(DAY_TILE)).clip(shape).background(fill).dayGestures(day, look != DayLook.PLAIN, onTap, onHold).padding(top = 4.dp),
+        modifier.height(textHeight(DAY_TILE)).clip(shape).background(shown).dayGestures(day, look != DayLook.PLAIN, onTap, onHold, if (isToday) ", " + stringResource(R.string.today) else "").padding(top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(Format.dayShort(day), style = MaterialTheme.typography.labelMedium, color = weekday, maxLines = 1, softWrap = false)

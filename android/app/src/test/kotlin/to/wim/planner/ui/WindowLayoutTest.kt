@@ -16,6 +16,14 @@ class WindowLayoutTest {
     }
 
     @Test
+    fun `the timer has a bar on a tablet only, never on a phone on its side`() {
+        assertEquals(true, WindowLayout.timerBar(840f, 1200f))
+        assertEquals(true, WindowLayout.timerBar(1280f, 800f))
+        assertEquals(false, WindowLayout.timerBar(890f, 411f))
+        assertEquals(false, WindowLayout.timerBar(360f, 780f))
+    }
+
+    @Test
     fun `the calendar keeps at least half`() {
         assertEquals(360f, WindowLayout.listWidth(760f), 0f)
         assertEquals(350f, WindowLayout.listWidth(700f), 0f)

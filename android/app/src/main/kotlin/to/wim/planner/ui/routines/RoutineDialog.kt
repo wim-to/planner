@@ -295,7 +295,7 @@ private fun RoutinePanel(
         actions = {
             IconTooltip(stringResource(R.string.action_edit)) { IconButton(onClick = { if (dirty) askEdit = true else onEdit() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit)) } }
             // Openen in Notion, as on a task (Wim, 2026-12-14).
-            IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))
             }
         },
@@ -441,7 +441,7 @@ private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onCh
             r.times.forEachIndexed { i, tm ->
                 FormRow(Icons.Outlined.Schedule) {
                     TimeText(label, toMinute(tm), { m -> onChange(r.copy(times = r.times.mapIndexed { j, x -> if (j == i) toHhmm(m) else x })) }, Modifier.weight(1f))
-                    IconButton(onClick = { onChange(r.copy(times = r.times.filterIndexed { j, _ -> j != i })) }) {
+                    IconButton(shapes = IconButtonDefaults.shapes(), onClick = { onChange(r.copy(times = r.times.filterIndexed { j, _ -> j != i })) }) {
                         Icon(Icons.Outlined.Delete, stringResource(R.string.routine_remove_time))
                     }
                 }
@@ -609,11 +609,11 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
 private fun Stepper(title: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
     FormRow(Icons.Outlined.CalendarMonth) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        IconButton(onClick = { onChange((value - 1).coerceIn(range)) }, enabled = value > range.first) {
+        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { onChange((value - 1).coerceIn(range)) }, enabled = value > range.first) {
             Icon(Icons.Rounded.Remove, stringResource(R.string.routine_less, title))
         }
         Text(value.toString(), Modifier.widthIn(min = 32.dp).semantics { contentDescription = "$title: $value" }, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        IconButton(onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last) {
+        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last) {
             Icon(Icons.Rounded.Add, stringResource(R.string.routine_more, title))
         }
     }

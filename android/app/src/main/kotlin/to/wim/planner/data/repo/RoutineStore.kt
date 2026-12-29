@@ -241,6 +241,9 @@ data class RoutinesState(
     /** Shown from the offline copy ([RoutineStore.restore]) and not loaded from Notion since. */
     val cached: Boolean = false,
 ) {
+    /** The routines are here to tick off, also when the last reload failed: a tick then doesn't wait for a whole load. */
+    val usable: Boolean get() = loaded && (error == null || list.isNotEmpty())
+
     /** The log with the planned moments of Google Calendar in it: what every rule reads. */
     val all: List<RoutineLog> by lazy { RoutineLogList.of(RoutineEvents.withEventLogs(logs, events)) }
 
@@ -673,6 +676,10 @@ class RoutineStore(
                 )
             }
             unread = failed.keys.toSet()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Stopped halfway: not a failed load.
+            _state.update { it.copy(loading = false) }
+            throw e
         } catch (e: Exception) {
             _state.update { it.copy(loading = false, loaded = true, error = loadError(e)) }
         }

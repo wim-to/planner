@@ -134,7 +134,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                 Notifications.cancelReminder(app, id)
                 val store = app.routines
                 if (!store.ready()) return
-                if (!store.state.value.loaded || store.state.value.error != null) store.load()
+                if (!store.state.value.usable) store.load()
                 val state = if (intent.action == ACTION_ROUTINE_DONE) "done" else "skipped"
                 val ok = (if (r.combined) r.parts else listOf(r)).map { tickRoutine(app, it, state) }
                 if (ok.any { !it }) show(app, r, problem = words.getString(R.string.notify_action_failed))
@@ -376,7 +376,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                 QuickAction.DONE, QuickAction.ADD, QuickAction.SKIP -> {
                     val store = app.routines
                     if (!store.ready()) return answer(false, WatchResult.ON_PHONE)
-                    if (!store.state.value.loaded || store.state.value.error != null) store.load()
+                    if (!store.state.value.usable) store.load()
                     val state = if (button == QuickAction.SKIP) "skipped" else "done"
                     // The reminders follow once the watch has its answer (WatchListener).
                     answer((if (r.combined) r.parts else listOf(r)).map { tickRoutine(app, it, state) }.all { it })

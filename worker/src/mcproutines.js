@@ -9,6 +9,7 @@ import {
   countedMoment,
   dayEntry,
   daysLeft,
+  LOG_PAGES,
   logFromPage,
   logProps,
   logQuery,
@@ -39,8 +40,6 @@ const p2 = (n) => String(n).padStart(2, '0');
 const ymdOf = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const round2 = (n) => Math.round(n * 100) / 100;
 const MAX_PAGES = 5;
-/** The log is longer: a tick per moment, 120 days (as the apps, lib/notion.js queryAll). */
-const LOG_PAGES = 10;
 
 /** A Date whose local fields are the person's wall time now (the shared rules use local dates). */
 export function wallNow(ms, tz) {

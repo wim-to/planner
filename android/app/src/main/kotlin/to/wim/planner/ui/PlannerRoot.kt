@@ -3,7 +3,6 @@ package to.wim.planner.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -26,6 +25,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.repo.Notice
+import to.wim.planner.ui.components.Loading
 import to.wim.planner.ui.components.LocalFormStore
 import to.wim.planner.ui.components.LocalSnackbars
 import to.wim.planner.ui.components.Snackbars
@@ -53,7 +53,7 @@ private fun RootContent(vm: PlannerViewModel) {
     val signIn = { s: Service -> context.openWeb(vm.signInUrl(s)) }
 
     if (!view.ready) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Loading() }
         return
     }
     if (accounts[Service.GOOGLE]?.status != AccountStatus.CONNECTED || !view.onboarded) {

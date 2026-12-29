@@ -1,5 +1,10 @@
 # Technical decisions
 
+## 2026-12-29: A finger pulls a block's edge only after holding it
+
+On the website by touch, a swipe that began on the bottom edge of a block made it longer or shorter instead of scrolling. The edge now waits
+for the same 350 ms hold as moving a block (`pullEdge`); a mouse still pulls at once.
+
 ## 2026-12-29: A routine's streak follows the schedule it had then
 
 A streak and percentage judged the past by today's schedule: a pause that ended, or a time that was added, made earlier days read as

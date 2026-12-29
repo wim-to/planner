@@ -335,6 +335,13 @@ private fun NavLabel(label: Int, spoken: String? = null) {
     }
 }
 
+/** A place's icon, with a dot while a timer runs that no bar shows. */
+@Composable
+private fun NavIcon(p: NavPlace, on: Boolean, dot: Boolean) {
+    val icon = @Composable { Icon(if (on) p.selectedIcon else p.icon, null) }
+    if (dot) BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.primary) }) { icon() } else icon()
+}
+
 /** The bottom navigation on a phone: Calendar, Tasks, Routines, Time. */
 @Composable
 private fun PlannerNavBar(main: MainTab, vm: PlannerViewModel, run: TimeEntry?, modifier: Modifier = Modifier, onChoose: (MainTab) -> Unit) {
@@ -345,10 +352,7 @@ private fun PlannerNavBar(main: MainTab, vm: PlannerViewModel, run: TimeEntry?, 
             NavigationBarItem(
                 selected = on,
                 onClick = { onChoose(p.tab) },
-                icon = {
-                    val icon = @Composable { Icon(if (on) p.selectedIcon else p.icon, null) }
-                    if (runs != null) BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.primary) }) { icon() } else icon()
-                },
+                icon = { NavIcon(p, on, runs != null) },
                 // The bar leaves its icons out for a screen reader, so the label says that the timer runs.
                 label = { NavLabel(p.label, runs?.let { stringResource(R.string.timer_runs, it) }) },
             )
@@ -364,18 +368,19 @@ private fun timerBadge(vm: PlannerViewModel, run: TimeEntry): String {
     return text
 }
 
-/** The same four places as a rail at the side of a wide screen. */
+/** The same four places as a rail at the side of a wide screen. [run]: a timer to show with a dot, where no bar shows it. */
 @Composable
-private fun PlannerNavRail(main: MainTab, onChoose: (MainTab) -> Unit) {
+private fun PlannerNavRail(main: MainTab, vm: PlannerViewModel, run: TimeEntry?, onChoose: (MainTab) -> Unit) {
     NavigationRail {
         Spacer(Modifier.weight(1f))
         NAV_PLACES.forEach { p ->
             val on = p.tab == main
+            val runs = if (p.tab == MainTab.TIME && run != null) timerBadge(vm, run) else null
             NavigationRailItem(
                 selected = on,
                 onClick = { onChoose(p.tab) },
-                icon = { Icon(if (on) p.selectedIcon else p.icon, null) },
-                label = { NavLabel(p.label) },
+                icon = { NavIcon(p, on, runs != null) },
+                label = { NavLabel(p.label, runs?.let { stringResource(R.string.timer_runs, it) }) },
             )
         }
         Spacer(Modifier.weight(1f))
@@ -410,8 +415,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // Routine moments show only when the routines are set up (planned moments are in Notion).
     val routineList = if (vm.routinesReady()) routinesNow.list else emptyList()
     val routinesReady = vm.routinesReady()
-    // Loaded once at the start too, for the moments planned in the calendar.
-    LaunchedEffect(routinesReady) { if (routinesReady && !routinesNow.loaded && !routinesNow.loading) vm.loadRoutines() }
+    // Loaded once at the start too, for the moments planned in the calendar: the offline copy shown first is no load.
+    LaunchedEffect(routinesReady) { if (routinesReady && (!routinesNow.loaded || routinesNow.cached) && !routinesNow.loading) vm.loadRoutines() }
     // The calendar's filter: this device's choice, else the synced default (Wim, 2026-12-16).
     val calIds = remember(state.data.calendars) { state.data.calendars.map { it.id } }
     val calHidden = remember(view.calFilter, settings, calIds) { PanelFilter.calendarHidden(view.calFilter, settings, calIds) }
@@ -809,6 +814,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         var sheetTravel by remember { mutableIntStateOf(0) }
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = WindowLayout.wide(maxWidth.value, maxHeight.value)
+            val timerBar = WindowLayout.timerBar(maxWidth.value, maxHeight.value)
             // The views fit in the calendar's bar beside its icons only on a really wide screen: a
             // tablet held sideways has them in a row under the bar, as a phone (the AI testers lost
             // search and settings off the bar's end).
@@ -818,7 +824,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             if (main != MainTab.CALENDAR) lastList[0] = main
             val narrow = maxWidth < 400.dp
             // A tablet's timer bar leaves room at its right end for "+" on the same line (Wim, 2026-12-08).
-            val fabBesideBar = FabPlacement.besideTimerBar(wide, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
+            val fabBesideBar = FabPlacement.besideTimerBar(timerBar, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
             val timerEntries by vm.timeBoard.collectAsState()
             // A list opened over the whole screen: Taken | Tijd | Routines to change it, offline, search and
             // the button that brings the calendar back with the list half open under it. A list's own
@@ -930,7 +936,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
                 CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }) {
                 Column(if (wide) mod else mod.nestedScroll(scrollAway.connection)) {
-                    AnimatedVisibility(monthOpen, enter = expandVertically(Motion.enter()) + fadeIn(Motion.enter()), exit = shrinkVertically(Motion.exit()) + fadeOut(Motion.exit())) {
+                    AnimatedVisibility(monthOpen, enter = expandVertically(Motion.enter()) + fadeIn(Motion.fadeSpec()), exit = shrinkVertically(Motion.exit()) + fadeOut(Motion.fadeSpec())) {
                         // A dot per colour of what is on a day: the shown events and planned tasks.
                         val dotItems = remember(model.data.events, model.data.tasks, model.viewSettings) {
                             model.data.events.filter(model::visible).map { Triple(it.start, it.end, model.eventColor(it)) } +
@@ -986,7 +992,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             )
                         }
                     }
-                    if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
+                    if (timerBar) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
                 }
             }
@@ -1059,16 +1065,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             )
                         }
                     }
-                    if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
+                    if (timerBar) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
             // Tijd opened over the whole screen: the chosen period per project, with its own filter (on the list's row) and a new timer ("+").
             val timeTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     Box(Modifier.weight(1f)) {
-                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onStatsFilter = { panelFilter = 6 }, showTimer = !wide, modifier = Modifier.fillMaxHeight().readableWidth(), listState = timeList)
+                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onStatsFilter = { panelFilter = 6 }, showTimer = !timerBar, modifier = Modifier.fillMaxHeight().readableWidth(), listState = timeList)
                     }
-                    if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
+                    if (timerBar) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
             // Routines opened over the whole screen: today's routines, the counted ones and the paused ones (docs/planner-spec.md, "Routines").
@@ -1085,7 +1091,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             listState = routinesList,
                         )
                     }
-                    if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
+                    if (timerBar) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
             // Back on a list opened over the whole screen brings the calendar back, the list half open under it.
@@ -1109,7 +1115,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             if (wide) {
                 // A tablet: the four places as a rail, the calendar with the drawer's list beside it.
                 Row(Modifier.fillMaxSize()) {
-                PlannerNavRail(main, chooseTab)
+                PlannerNavRail(main, vm, if (timerBar) null else Toggl.barTimer(running, timerEntries.entries), chooseTab)
                 Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }, modifier = Modifier.weight(1f).consumeWindowInsets(NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start))) { pad ->
                     if (main == MainTab.CALENDAR) {
                         BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
@@ -1214,7 +1220,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
             // On a tablet while a timer runs on the timer bar's line beside it (or above it on Kalender). The
             // same timer the bar shows, a running Toggl timer too. A phone has no bar: its timer is in Tijd.
-            val timerShown = wide && Toggl.barTimer(running, timerEntries.entries) != null
+            val timerShown = timerBar && Toggl.barTimer(running, timerEntries.entries) != null
             // On a phone above the bottom navigation (and on Kalender above the shut drawer).
             val fabBase = if (wide) 0.dp else NAV_BAR + if (onCalendar) SHEET_PEEK else 0.dp
             // On a phone's Kalender "+" stands beside the toolbar with the views, the two in the middle.
@@ -1253,8 +1259,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The calendar's views over its bottom and "+" beside them (Wim, 2026-12-28). They leave and return together.
             val slide = with(density) { 96.dp.roundToPx() }
             val reducedMotion = rememberReducedMotion()
-            val comeIn = if (reducedMotion) fadeIn(Motion.fadeSpec()) else fadeIn(Motion.enter()) + slideInVertically(Motion.enter()) { slide }
-            val goOut = if (reducedMotion) fadeOut(Motion.fadeSpec()) else fadeOut(Motion.exit()) + slideOutVertically(Motion.exit()) { slide }
+            val comeIn = if (reducedMotion) fadeIn(Motion.fadeSpec()) else fadeIn(Motion.fadeSpec()) + slideInVertically(Motion.enter()) { slide }
+            val goOut = if (reducedMotion) fadeOut(Motion.fadeSpec()) else fadeOut(Motion.fadeSpec()) + slideOutVertically(Motion.exit()) { slide }
             AnimatedVisibility(
                 toolbarVisible, enter = comeIn, exit = goOut,
                 modifier = Modifier.align(Alignment.BottomStart).then(rideOnSheet).navigationBarsPadding().padding(bottom = fabBase),
@@ -1268,8 +1274,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             AnimatedVisibility(
                 fabVisible && !scrolledAway,
-                enter = if (withToolbar) comeIn else fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
-                exit = if (withToolbar) goOut else fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
+                enter = if (withToolbar) comeIn else fadeIn(Motion.fadeSpec()) + scaleIn(Motion.enter(), initialScale = 0.8f),
+                exit = if (withToolbar) goOut else fadeOut(Motion.fadeSpec()) + scaleOut(Motion.exit(), targetScale = 0.8f),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .then(rideOnSheet)
@@ -1554,7 +1560,7 @@ internal fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.plann
     val active = to.wim.planner.viewmodel.ListDefaults.differs(if (time) MainTab.TIME else MainTab.TASKS, view, settings)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
-    IconButton(onClick = onClick) {
+    IconButton(shapes = IconButtonDefaults.shapes(), onClick = onClick) {
         BadgedBox(badge = { if (active) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
             Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
         }
@@ -1677,7 +1683,7 @@ private fun CalendarFilterButton(calendarIds: List<String>, settings: to.wim.pla
     val active = PanelFilter.calendarChanged(settings, calendarIds, hidden)
     val label = stringResource(R.string.filter_calendar)
     val activeLabel = stringResource(R.string.filter_active)
-    IconButton(onClick = onClick) {
+    IconButton(shapes = IconButtonDefaults.shapes(), onClick = onClick) {
         BadgedBox(badge = { if (active) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
             Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
         }
@@ -1937,6 +1943,7 @@ private fun SyncButton(refreshing: Boolean, offline: Boolean, waiting: Int, upda
             SyncLook.FAILED -> R.string.sync_failed_title
             SyncLook.OFFLINE -> R.string.sync_offline_title
             SyncLook.WAITING -> R.string.sync_waiting_title
+            SyncLook.BUSY -> R.string.loading
             else -> R.string.action_refresh
         },
     )
@@ -1946,7 +1953,7 @@ private fun SyncButton(refreshing: Boolean, offline: Boolean, waiting: Int, upda
             enabled = look != SyncLook.BUSY, shapes = IconButtonDefaults.shapes(),
         ) {
             when (look) {
-                SyncLook.BUSY -> LoadingIndicator(Modifier.size(40.dp))
+                SyncLook.BUSY -> LoadingIndicator(Modifier.size(40.dp).semantics { contentDescription = label })
                 SyncLook.REFRESH -> Icon(Icons.Rounded.Refresh, label)
                 else -> BadgedBox(
                     badge = {

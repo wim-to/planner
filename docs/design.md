@@ -260,11 +260,11 @@ switch on Android 12+ (device-only, off by default).
   labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
   the others show their icon. It slides away while the Taken sheet is pulled up.
 - **The calendar on a phone** (Wim, 2026-12-28, after four mockups):
-  - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one in a primary circle) with
+  - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one filled in primary with Material's toggle shape) with
     the FAB 8dp beside it, centered as one group (`ViewToolbar.kt`, `ToolbarPlacement`). They leave after 40dp of scrolling
     down and return after 24dp up, and ride on the edge of the Taken sheet while fading between 20% and 80% of its way up.
   - The top is tinted (surfaceContainer), with the hours, Planning or Maand on a surface panel with rounded top corners. Dark turns this
-    around, as light has the brightest panel (`CalendarTones.kt`, Wim, 2026-12-29): backdrop surface, panel surfaceContainer, days one step lighter.
+    around, as light has the brightest panel (`CalendarTones.kt`, Wim, 2026-12-29): backdrop surface, panel surfaceContainer, days one step lighter. The toolbar is surfaceContainerHighest there, so it has an edge over the hours.
   - The month under the title folds out with the theme's motion and takes the week row's place.
   - A task dragged from a list hangs 16dp above the finger, so the finger never covers where it lands. An item moved within the calendar keeps its place under the finger.
   - The week row is seven joined 48dp tiles: weekday and date, nothing else; today a primary circle.
@@ -449,7 +449,14 @@ switch on Android 12+ (device-only, off by default).
 ## Audit of 2026-12-15 (phone, PC, website)
 
 - **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the grouping chip, the list's period chip (only grouped per project) and the filter, then the list with the summary (its own period menu) as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
-- **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to a tablet's timer bar. Kalender keeps its menu FAB.
+- **FAB**: the same plain icon-only "+" on every tab (Wim, 2026-12-16); on Kalender it opens the menu of what to make.
+- **Phone on its side**: the rail with the tasks beside the calendar, as a tablet, but without the timer bar (`WindowLayout.timerBar`): it
+  would take half of the hours. The running timer is a dot on Tijd and a card there, as upright.
+- **Motion and loading (Android)**: movement, size and opacity use the theme's `MotionScheme` springs (`Motion.kt`); only the page change is a
+  fixed 300 ms. Ticking off springs the circle's fill open. Icon buttons change shape while pressed. A page or list that loads shows
+  Material's loading shape (`Loading`); only a button and a row's own small state keep a ring.
+- **Thin marks in the dark**: a tick ring, a compact calendar's icon and a widget's or watch's event icon are the item's colour, 40% toward white
+  (`lightened`), as on the PC.
 - **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.
 - **Bottom sheets:** fields scroll, the buttons stay visible underneath.

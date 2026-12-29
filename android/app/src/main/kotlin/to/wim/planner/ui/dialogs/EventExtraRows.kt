@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
@@ -192,7 +193,7 @@ internal fun AttachmentRows(files: List<Attachment>, saved: List<Attachment>, en
                 PlainField(f.title, { v -> onChange(files.map { if (it == f) it.copy(title = v) else it }) }, stringResource(R.string.attach_name), Modifier.weight(1f))
             }
             if (enabled) {
-                IconButton(onClick = { onChange(files - f) }) {
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = { onChange(files - f) }) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.attach_remove, f.title.ifEmpty { f.url }), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -222,7 +223,7 @@ internal fun AttachmentRows(files: List<Attachment>, saved: List<Attachment>, en
         )
         val typed = EventExtras.driveLink(text)
         if (typed != null) {
-            IconButton(onClick = {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
                 text = ""
                 if (files.none { it.url == typed.url }) onChange(files + Attachment(typed.url, names[typed.kind].orEmpty()))
             }) { Icon(Icons.Rounded.Check, stringResource(R.string.action_ok), tint = MaterialTheme.colorScheme.primary) }

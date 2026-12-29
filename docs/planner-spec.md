@@ -736,7 +736,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   for the whole month(s) around the shown days, from the week before to the week after. A view or
   date change inside that window shows at once without loading, also a day tapped to open it in Dag
   or Planning (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
-  The 60 s poll and Vernieuwen reload the current window (Android: every 5 minutes while open,
+  The 60 s poll and Vernieuwen reload the current window (Android: every 5 minutes while open, the routines with it,
   since push messages from the Planner server bring changes made elsewhere at once; Wim, 2026-12-16). What was loaded before stays next to
   the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
   from the new window, so going back to a week seen before shows it at once. When the shown days
@@ -1126,7 +1126,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   by today's way. The schedules before are kept in Notion in the optional text column
   **Eerdere schema's** (in the database's language, added at the first change; a line per schedule,
   "< 2026-12-29: daily 08:00 20:00 paused" is what held on every day before that one, 400 days
-  back). Without that column, or changed in Notion itself or by an older app: today's schedule counts for
+  back). On the day of a change the lighter of the two schedules counts: nothing is missed on the day a pause
+  ends, a number goes up or a day is added. Without that column, or changed in Notion itself or by an older app: today's schedule counts for
   every day, and a paused routine up to its last entry. The panel has
   Pauzeren / Hervatten (Pauzeren keeps the history). Its fields are not on that screen (Wim,
   2026-12-14: "the main screen is only planning and history"): **Bewerken** (the pencil in the
@@ -1455,7 +1456,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Changing an end by dragging** (Wim, 2026-12-03): the bottom edge of an event or slot you may
   change (writable calendar, you organise it) drags to a new end in quarter hours, at least a
   quarter after its start; it keeps its start, and guests are asked about as for a move. PC: drag
-  the block's bottom edge (a small bar shows on hover). Android: a long press let go selects the
+  the block's bottom edge (a small bar shows on hover); on the website by touch only after holding it as long as for moving
+  the block, so a swipe scrolls. Android: a long press let go selects the
   block (outlined, with its menu) and puts a round handle on its end; drag the handle. A tap
   elsewhere, Back or a finished drag lets the block go.
 - **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:

@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -133,6 +132,7 @@ import to.wim.planner.ui.components.requiredLabel
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.TimerPrompt
 import java.time.LocalDate
+import to.wim.planner.ui.components.Loading
 
 /**
  * Tijd: edit a time entry, running or logged, laid out like the event form: description, project,
@@ -674,7 +674,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             }
         }
         // The project's fields while they load, as on the new-task form.
-        if (!toggl && project != null && info == null) SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
+        if (!toggl && project != null && info == null) SheetRow(null) { Loading(Modifier.size(24.dp)) }
         info?.takeIf { !toggl }?.let { i ->
             // One row per field with its type's icon, as on the new-task form.
             i.defs.forEach { d ->
@@ -926,7 +926,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         }
         val defs = fields
         if (defs == null) {
-            SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
+            SheetRow(null) { Loading(Modifier.size(24.dp)) }
         } else {
             defs.forEach { d ->
                 SheetRow(fieldIcon(d.type)) {

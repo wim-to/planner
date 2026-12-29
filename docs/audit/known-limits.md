@@ -245,3 +245,16 @@ Small:
 - Reminders of an event changed offline on the phone are not kept.
 - When the very first load of the settings fails, the app looks as if it isn't set up yet.
 - Links between meetings and their notes are never cleaned up.
+
+## Found on 2026-12-29 (round 4)
+
+- Phone: a planning form accepts a start in the hour that is skipped in spring, and a timer stopped in it can get a wrong length.
+- The assistant can't name the second of the two equal hours in autumn.
+- The day total can differ by a minute between PC and phone, from rounding.
+- Phone: a routine's schedule history is built on the log that is loaded, so a change made at once after opening can miss older ticks.
+- Phone: a background load that Android stops halfway can leave out one change message until the next load.
+- A tasks database person without a name shows as an empty choice in the filter.
+- The server reads the Google Tasks times' accounts without a lock: two that are connected in the same second can lose one.
+- Website: Escape while a form saves closes it; the period title is cut at 1024 and 1280 px; the summary on 390 px wraps in German.
+- Website: "20 u in te plannen" shows when the time could not be loaded.
+- Phone: Opslaan is active on an unchanged task or time entry; Tijd says "Laden…" where other lists show placeholders.

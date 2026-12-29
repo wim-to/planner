@@ -122,6 +122,7 @@ import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.data.model.SourceColors
+import to.wim.planner.ui.components.Loading
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.AppShapes
@@ -456,7 +457,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
         } else if (loadFailed) {
             LoadFailed(stringResource(R.string.load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
         } else {
-            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
         }
     }
 }
@@ -685,7 +686,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
         } else if (failed) {
             LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
         } else {
-            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
         }
     }
 }
@@ -845,7 +846,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
         t.dbTitle ?: t.db,
         stringResource(R.string.time_database),
         actions = {
-            IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.time_db_change)) }
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.time_db_change)) }
             IconTooltip(stringResource(R.string.time_tracking_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.time_tracking_remove)) } }
         },
     ) {
@@ -854,7 +855,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
         val sc = schema
         when {
             failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
-            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             else -> {
                 val props = sc.timeProps()
                 val o = TimeFields.options(props)
@@ -945,7 +946,7 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
             )
             RequiredSwitch(ep.required) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(required = v) else x }) }
             MoveArrows(i, list.size) { from, to -> update(ListReorder.move(list, from, to)) }
-            IconButton(onClick = { update(list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.extra_remove, ep.propName)) }
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { update(list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.extra_remove, ep.propName)) }
         }
         defs.firstOrNull { it.name == ep.propName }?.let { d ->
             Nested { ExtraDefault(d, ep.defaultValue) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(defaultValue = v) else x }) } }
@@ -1040,7 +1041,7 @@ fun DatabasePicker(
         val groups = hits
         when {
             failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { failed = false; attempt++ })
-            groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             groups.all { it.second.isEmpty() } -> Text(empty, Modifier.padding(top = 12.dp))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 groups.filter { it.second.isNotEmpty() }.forEach { (a, list) ->
@@ -1099,7 +1100,7 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode, String) -> Unit
         val list = nodes
         when {
             failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { load() })
-            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             list.isEmpty() -> Text(stringResource(R.string.clickup_empty))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 val grouped = AccountGroups.group(list, accounts.map { it.acct }) { it.first }
@@ -1150,7 +1151,7 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
         when {
             scopeMissing -> ErrorText(stringResource(R.string.error_google_scope))
             failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { attempt++ })
-            groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.gtasks_no_lists))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 groups.filter { it.second.isNotEmpty() }.forEach { (a, list) ->
@@ -1185,14 +1186,14 @@ private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnec
         n.dbTitle.ifEmpty { n.db },
         null,
         actions = {
-            IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
             IconTooltip(stringResource(R.string.notes_off)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.notes_off)) } }
         },
     ) {
         val sc = schema
         when {
             failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
-            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             else -> {
                 val none = stringResource(R.string.none)
                 @Composable

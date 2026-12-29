@@ -1098,7 +1098,8 @@ object Routines {
     /**
      * The moments of a fixed-moment routine on a day with their states, by the schedule of that day. On a
      * day it changed, the day counts by the old schedule when that was finished (a moment added in the
-     * evening isn't missed); on the day it was paused or resumed nothing counts as missed. Windows: pastStates.
+     * evening isn't missed); on the day it was paused or resumed, or that wasn't a due day yet, nothing
+     * counts as missed. Windows: pastStates.
      */
     fun pastStates(r: Routine, logs: List<RoutineLog>, now: LocalDateTime): (LocalDate) -> List<MomentState> {
         val on = asItWas(r, logs, now.toLocalDate())
@@ -1109,9 +1110,9 @@ object Routines {
             if (day.toString() !in changes) return if (isDue(then, day)) momentStates(then, day, logs, now) else emptyList()
             val states = momentStates(then, day, logs, now)
             val before = on(day.minusDays(1))
-            if (before.paused) return states.filter { it.state != "missed" }
             val old = momentStates(before, day, logs, now)
-            if (old.isNotEmpty() && old.all(::shut)) return old
+            if (before.paused || old.isEmpty()) return states.filter { it.state != "missed" }
+            if (old.all(::shut)) return old
             return if (then.paused) old.filter(::shut) else states
         }
     }
@@ -1119,7 +1120,7 @@ object Routines {
     /**
      * How the period of a count routine that holds a day went, by its schedules then: [countProgress] with
      * the lowest target it had in a period that is over; none when it was paused in it (nothing was
-     * missed). Windows: pastPeriod.
+     * missed). A day on which the schedule changed has the one from before too. Windows: pastPeriod.
      */
     fun pastPeriod(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): (LocalDate) -> PastPeriod {
         val today = now.toLocalDate()
@@ -1127,7 +1128,8 @@ object Routines {
         return { day ->
             val p = countProgress(r, day, logs, weekStart)
             val end = minOf(LocalDate.parse(p.to), today.plusDays(1))
-            val then = generateSequence(LocalDate.parse(p.from)) { it.plusDays(1) }.takeWhile { it < end }.map(on).toList()
+            val changed = r.period == "day" && r.history.any { it.until == p.from }
+            val then = generateSequence(LocalDate.parse(p.from).minusDays(if (changed) 1 else 0)) { it.plusDays(1) }.takeWhile { it < end }.map(on).toList()
             val target = then.filter { !it.paused }.minOfOrNull { it.count }.takeIf { p.to <= today.toString() } ?: p.target
             PastPeriod(p.copy(target = target), if (p.done >= target) "done" else if (then.any { it.paused }) "none" else "missed")
         }

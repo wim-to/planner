@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,7 +126,8 @@ fun StatsCompare(value: Long, prev: Long?, kind: TimePeriod.Kind, fmt: (Long) ->
 @Composable
 fun StatsDetail(main: String?, red: String?) {
     if (main == null && red == null) return
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Whole on the next line when the text is large, never broken inside.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (main != null) Text(main, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (main != null && red != null) Text("·", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (red != null) Text(red, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)

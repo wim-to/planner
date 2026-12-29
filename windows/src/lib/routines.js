@@ -689,7 +689,8 @@ export function asItWas(routine, logs, now) {
 /**
  * The moments of a fixed-moment routine on a day (a Date) with their states, by the schedule of that
  * day. On a day it changed, the day counts by the old schedule when that was finished (a moment added
- * in the evening isn't missed); on the day it was paused or resumed nothing counts as missed.
+ * in the evening isn't missed); on the day it was paused or resumed, or that wasn't a due day yet,
+ * nothing counts as missed.
  * Android: Routines.pastStates.
  */
 export function pastStates(routine, logs, now = new Date()) {
@@ -701,9 +702,9 @@ export function pastStates(routine, logs, now = new Date()) {
     if (!changes.has(key)) return isDue(r, day) ? momentStates(r, day, logs, now) : [];
     const states = momentStates(r, day, logs, now);
     const before = on(ymd(addDays(day, -1)));
-    if (before.paused) return states.filter((s) => s.state !== 'missed');
     const old = momentStates(before, day, logs, now);
-    if (old.length && old.every(closed)) return old;
+    if (before.paused || !old.length) return states.filter((s) => s.state !== 'missed');
+    if (old.every(closed)) return old;
     return r.paused ? old.filter(closed) : states;
   };
 }
@@ -711,7 +712,8 @@ export function pastStates(routine, logs, now = new Date()) {
 /**
  * How the period of a count routine that holds a day (a Date) went, by its schedules then:
  * countProgress with the lowest target it had in a period that is over, and `state`: done, missed, or
- * none when it was paused in it (nothing was missed). Android: Routines.pastPeriod.
+ * none when it was paused in it (nothing was missed). A day on which the schedule changed has the one
+ * from before too. Android: Routines.pastPeriod.
  */
 export function pastPeriod(routine, logs, now = new Date(), weekStart = 1) {
   const on = asItWas(routine, logs, now);
@@ -720,7 +722,8 @@ export function pastPeriod(routine, logs, now = new Date(), weekStart = 1) {
     const p = countProgress(routine, day, logs, weekStart);
     let paused = false;
     let target = null;
-    for (let d = parseYmd(p.from); ymd(d) < p.to && ymd(d) <= today; d = addDays(d, 1)) {
+    const changed = routine.period === 'day' && (routine.history || []).some((h) => h.until === p.from);
+    for (let d = addDays(parseYmd(p.from), changed ? -1 : 0); ymd(d) < p.to && ymd(d) <= today; d = addDays(d, 1)) {
       const r = on(ymd(d));
       if (r.paused) paused = true;
       else if (target == null || r.count < target) target = r.count;
