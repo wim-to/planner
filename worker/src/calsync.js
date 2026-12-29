@@ -69,7 +69,10 @@ export const startMs = (event) => (isAllDay(event) ? Date.parse(`${event.start.d
  * event that merely mentions the label, such as a meeting with a copy's text pasted into its notes,
  * is no copy and is never changed or deleted.
  */
-const copyPattern = (tags) => new RegExp(`^\\s*(?:<[^>]*>\\s*)*(?:${tags.map(escapeRegExp).join('|')})\\s*([^\\s<]+)`);
+const copyPattern = (tags) => new RegExp(`^\\s*(?:<[^>]*>\\s*)*(?:${tags.map(escapeRegExp).join('|')})\\s*(<[^<>\\s]*@[^<>\\s]*>|[^\\s<]+)`);
+
+/** An event's iCalUID as it is written in a copy: one with a space or "<" (other software makes those) in a form copyPattern reads back whole. */
+export const uidIn = (event) => (/[\s<]/.test(event.iCalUID || '') ? encodeURIComponent(event.iCalUID) : event.iCalUID);
 
 /** The destination event (Calendar API body) for one source event. */
 export function copyOf(source, config, tag) {
@@ -94,7 +97,7 @@ export function copyOf(source, config, tag) {
   }
   const body = {
     summary,
-    description: `${tag} ${source.iCalUID}${description ? `\n\n${description}` : ''}`,
+    description: `${tag} ${uidIn(source)}${description ? `\n\n${description}` : ''}`,
     location,
     visibility,
     transparency,
@@ -236,7 +239,7 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
   const before = new Map(); // where the copy of a moved occurrence was, by its new copy
   // The same meeting can be in two source calendars (both invited): one copy is enough.
   const handled = new Set();
-  const destUids = new Set([...destEvents, ...ended].map((event) => event.iCalUID).filter(Boolean));
+  const destUids = new Set([...destEvents, ...ended].map(uidIn).filter(Boolean));
   let allOk = true;
   for (const { config, events, ok, fits = () => true } of sources) {
     if (!ok) {
@@ -250,7 +253,7 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
       if (notAttended(source, config.id)) continue;
       if (config.skipFreeEvents && source.transparency === 'transparent') continue;
       const wanted = copyOf(source, config, tag);
-      const key = `${startMs(wanted)}-${source.iCalUID}`;
+      const key = `${startMs(wanted)}-${uidIn(source)}`;
       if (handled.has(key)) continue;
       handled.add(key);
       const existing = managed.get(key) || over.get(key);
@@ -261,7 +264,7 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
         if (changes) patch.push({ id: existing.id, body: changes });
       } else if (fits(source)) {
         create.push(wanted);
-        uids.set(wanted, source.iCalUID);
+        uids.set(wanted, uidIn(source));
         const first = source.recurringEventId ? source.originalStartTime : null;
         if (source.recurringEventId) before.set(wanted, first ? startMs(copyOf({ ...source, start: first, end: first }, config, tag)) : null);
       }
@@ -324,7 +327,7 @@ export function isDue(calsync, state, now) {
   if (!FREQUENCIES.includes(frequency) || frequency === 0 || !state || !state.rt) return false;
   if (state.result && state.result.incomplete) return true;
   // A run Google didn't answer is tried again within half an hour, not only the next day.
-  const wait = state.result && state.result.error === 'service_error' ? Math.min(frequency, RETRY_MINUTES) : frequency;
+  const wait = state.result && (state.result.error === 'service_error' || state.result.retry) ? Math.min(frequency, RETRY_MINUTES) : frequency;
   return !state.lastRun || now - state.lastRun >= wait * 60 * 1000 - 60 * 1000;
 }
 
@@ -341,7 +344,10 @@ function budgeted(fetchImpl, accessToken, budget) {
     counter.used += 1;
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' };
     if (init.body) headers['Content-Type'] = 'application/json';
-    return fetchImpl(`${API}${path}`, { ...init, headers });
+    const response = await fetchImpl(`${API}${path}`, { ...init, headers });
+    // Too many calls (also a 403 with that reason) or trouble at Google: a next run soon can go well.
+    if (response.status === 429 || response.status >= 500 || (response.status === 403 && /rateLimitExceeded/i.test(await response.clone().text().catch(() => '')))) counter.busy = true;
+    return response;
   };
   return { call, counter };
 }
@@ -431,6 +437,7 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
     result.incomplete = true;
   }
   if (result.failed) result.ok = false;
+  if (counter.busy && !result.ok) result.retry = true;
   result.calls = counter.used;
   return result;
 }

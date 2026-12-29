@@ -2489,7 +2489,14 @@ class PlannerRepository(
                 val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
                 // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 17).
                 val shown = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
-                val now = if (source in outbox?.targets("google").orEmpty()) GoogleCalendarClient.rawEvent(shown, z).a("attendees") else cal(e.calendarId).raw(e.calendarId, source).a("attendees")
+                fun here() = GoogleCalendarClient.rawEvent(shown, z).a("attendees")
+                val now = if (source in outbox?.targets("google").orEmpty()) here() else try {
+                    cal(e.calendarId).raw(e.calendarId, source).a("attendees")
+                } catch (ex: ApiException) {
+                    // Offline: from the list shown, as on the PC; the change waits in the queue. A series is never changed offline.
+                    if (!ex.offline || source != e.id) throw ex
+                    here()
+                }
                 fields["attendees"] = Guests.merge(now, g, Guests.of(e.attendees))
             }
             // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
@@ -2851,7 +2858,9 @@ class PlannerRepository(
 
     /** Answers an invitation (Ja / Nee / Misschien): accepted, declined or tentative. */
     suspend fun respond(e: CalEvent, response: String): Boolean = try {
-        cal(e.calendarId).respond(e.calendarId, e.id, response, zone())?.let(::replaceEvent)
+        val shown = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
+        val waits = e.id in outbox?.targets("google").orEmpty()
+        cal(e.calendarId).respond(e.calendarId, e.id, response, zone(), GoogleCalendarClient.rawEvent(shown, zone()).a("attendees"), waits)?.let(::replaceEvent)
         _notices.emit(Notice.Responded)
         true
     } catch (ex: Exception) {

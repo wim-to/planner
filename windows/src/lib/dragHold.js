@@ -30,3 +30,9 @@ export function afterTouch(win, open, waitMs = 100) {
   win.addEventListener('touchcancel', finish, how);
   timer = setTimeout(finish, waitMs);
 }
+
+/**
+ * A hold that already opened something while the finger is still down: letting go is no tap on what
+ * now lies under it. Nothing is stopped any more once the finger is up, or after `waitMs`.
+ */
+export const swallowTouchEnd = (win, waitMs = 10000) => afterTouch(win, () => {}, waitMs);

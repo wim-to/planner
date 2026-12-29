@@ -642,3 +642,54 @@ test('the message of a tick names the moment when a routine has several a day (W
   await s.get().tickRoutine({ ...r, times: ['08:00', '20:00'] }, { time: '20:00' });
   assert.equal(said.at(-1), `routines.toastDone: ${r.name} 20:00`);
 });
+
+test('a tick stays while Notion\'s list does not have its page yet, and comes once (audit 2026-12-29, round 3)', async () => {
+  const LOG = VOCABS.nl.log;
+  let listed = [];
+  const made = [];
+  const n = {
+    columns: async (db) => Object.values(db === 'db' ? P : LOG),
+    queryAll: async (db) => (db === 'db' ? [page] : listed),
+    create: async (_, properties) => {
+      made.push({ id: `new-${made.length + 1}`, created_time: new Date().toISOString(), properties });
+      return made.at(-1);
+    },
+  };
+  const s = store(n);
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  await s.get().tickRoutine(s.get().routines.list[0], { time: '08:00' });
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1']);
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1'], 'the list lags');
+  listed = made;
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1'], 'once');
+});
+
+test('a tick stays once when only its own databases could not be read (audit 2026-12-29, round 3)', async () => {
+  let down = false;
+  const second = { ...page, id: 'cccc-dddd', properties: { ...page.properties, [P.category]: { select: { name: 'Sport' } } } };
+  const s = store({
+    columns: async (db) => Object.values(db.startsWith('db') ? P : VOCABS.nl.log),
+    queryAll: async (db) => {
+      if (down && db.endsWith('2')) throw new Error('503');
+      return { db: [page], db2: [second] }[db] || [];
+    },
+    create: async (_, properties) => ({ id: 'new-1', created_time: new Date().toISOString(), properties }),
+  });
+  s.get().pushUndo = () => {};
+  s.get().settings = {
+    lang: 'nl',
+    routines: { db: 'db', log: 'log', acct: '0', cats: {} },
+    projects: [
+      { id: 'home', name: 'Home', routineSources: [{ acct: '0', db: 'db', log: 'log' }] },
+      { id: 'work', name: 'Work', routineSources: [{ acct: '0', db: 'db2', log: 'log2', cats: ['Sport'] }] },
+    ],
+  };
+  await s.get().loadRoutines();
+  await s.get().tickRoutine(s.get().routines.list.find((r) => r.projectId === 'work'), { time: '08:00' });
+  down = true;
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1']);
+});

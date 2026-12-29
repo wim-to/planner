@@ -702,7 +702,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
-    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, pullSettings: () => docs.settings.pull(), waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)), queued: () => (outbox ? outbox.targets('notion') : new Map()) }),
+    ...routinesSlice(set, get, { N, toast, t, errText, justSent, google: () => api.google, pullSettings: () => docs.settings.pull(), waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)), queued: () => (outbox ? outbox.targets('notion') : new Map()) }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -2692,7 +2692,7 @@ export const useStore = create((set, get) => {
             const opt = (st.options || []).find((o) => o.name === name);
             done = { name, color: (opt && opt.color) || (task.status && task.status.color) };
           } else {
-            const st = clickUpDone(await CU(task.acct).statuses(task.listId));
+            const st = clickUpDone(await lastKnown(`cust:${task.acct || '0'}:${task.listId}`, () => CU(task.acct).statuses(task.listId)));
             if (!st) return false;
             await CU(task.acct).update(task.id, { status: st.name });
             done = { ...(task.status || {}), name: st.name, color: st.color || (task.status && task.status.color) };

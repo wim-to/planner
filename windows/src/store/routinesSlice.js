@@ -1,6 +1,7 @@
 // Routines in the store (docs/planner-spec.md, "Routines"): loaded from and written to the pairs of
 // Notion databases chosen under each project's Routines (lib/routineSources.js). The rules (what is due, done, missed) are
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
+import { createJustSent } from '../lib/justSent.js';
 import { isSessionEnded } from '../lib/sessionGate.js';
 import { accountConnected, accountExpired } from '../lib/settings.js';
 import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
@@ -22,7 +23,7 @@ const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false }
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
-export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId, queued = () => new Map(), pullSettings = async () => false }) {
+export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId, queued = () => new Map(), pullSettings = async () => false, justSent = createJustSent() }) {
   const signedIn = (p) => accountConnected(get().accounts, 'notion', p.acct);
   // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first. An
   // expired sign-in is still the user's: what was loaded with it stays, with the reason above it.
@@ -230,6 +231,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const page = await n.create(c.log, logProps(routine, after, offset, v));
         // The page's created_time is when it was ticked off (lib/routines.js doneTime).
         saved = page.id;
+        // Notion's list runs a little behind: until it has the page, a load keeps it (lib/justSent.js).
+        if (!isTempId(saved)) justSent.note(saved);
         // A load that ran meanwhile may have brought the new page already.
         setLogs((logs) => logs.filter((l) => l.id !== page.id));
         swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
@@ -590,7 +593,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const shown = get().routines;
         const written = others ? new Set() : new Set([...writtenSince(from), ...heldPages([...queuedBefore, ...queued()], [...shown.list, ...shown.logs])]);
         const list = keepWritten([...parts.flatMap((x) => x.list), ...stays], get().routines.list, written);
-        const loaded = keepWritten([...parts.flatMap((x) => x.logs), ...old.logs.filter((l) => theirs.has(l.routine) && !waits(l.id))], get().routines.logs, written);
+        // A pair that wasn't read keeps all its logs below, the just sent ones too.
+        const read = justSent.keep(parts.flatMap((x) => x.logs), others ? [] : old.logs.filter((l) => !theirs.has(l.routine)));
+        const loaded = keepWritten([...read, ...old.logs.filter((l) => theirs.has(l.routine) && !waits(l.id))], get().routines.logs, written);
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, waits);
         fresh = true;

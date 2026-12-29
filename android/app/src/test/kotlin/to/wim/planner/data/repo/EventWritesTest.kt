@@ -29,9 +29,12 @@ import to.wim.planner.data.auth.FakeAuthApi
 import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.EventRepeat
+import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.OutboxResponse
@@ -422,6 +425,38 @@ class EventWritesTest {
             val loaded = kotlinx.coroutines.withTimeoutOrNull(if (loads) 5_000 else 200) { while (state.value.data.updatedAt == null) kotlinx.coroutines.delay(5) }
             assertEquals("$way", loads, loaded != null)
         }
+        scope.cancel()
+    }
+
+    private fun shownEvent(r: PlannerRepository, e: CalEvent) {
+        val f = PlannerRepository::class.java.declaredMethods.first { it.name.startsWith("setData") && !it.name.contains("default") }
+        f.isAccessible = true
+        f.invoke(r, PlannerData(calendars = listOf(CalendarInfo("work", "Work", accessRole = "owner")), events = listOf(e)), false)
+    }
+
+    @Test
+    fun `an invitation is answered and a guest added offline, from the guests shown (audit 2026-12-29, round 3)`() = runBlocking {
+        val people = listOf(Attendee("boss@x.be", "Boss", organizer = true, response = "accepted", comment = "Later", extra = 1), Attendee("me@x.be", self = true, response = "needsAction"))
+        val e = CalEvent("work", "e5", "Review", start = ms(12, 7, 10), end = ms(12, 7, 11), attendees = people)
+        val r = repo()
+        shownEvent(r, e)
+        offline = true
+        assertTrue(r.respond(e, "accepted"))
+        offline = false
+        r.flushOutbox()
+        val answered = sent.last { it.first == "PATCH work/events/e5" }.second.a("attendees").map { it.jsonObject }
+        assertEquals(listOf("boss@x.be" to "accepted", "me@x.be" to "accepted"), answered.map { it.s("email") to it.s("responseStatus") })
+
+        sent.clear()
+        shownEvent(r, e)
+        offline = true
+        val draft = EventDraft("Review", e.start, e.end, false, null, guests = Guests.of(people) + Guest("new@x.be"))
+        assertTrue(r.updateEvent(e, draft, false))
+        offline = false
+        r.flushOutbox()
+        val guests = sent.last { it.first == "PATCH work/events/e5" }.second.a("attendees").map { it.jsonObject }
+        assertEquals(listOf("boss@x.be", "me@x.be", "new@x.be"), guests.map { it.s("email") })
+        assertEquals("their note and extra guest stay", listOf("Later", "1"), listOf(guests[0].s("comment"), guests[0].s("additionalGuests")))
         scope.cancel()
     }
 }

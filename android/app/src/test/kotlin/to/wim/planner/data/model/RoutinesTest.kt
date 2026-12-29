@@ -302,6 +302,13 @@ class RoutinesTest {
         assertEquals("+01:00", Routines.zoneOffset(day(14), ZoneId.of("Europe/Brussels")))
     }
 
+    @Test fun `a moment ticked off or skipped already is closed - a second tap on the widget is not the next one of the day (audit 2026-12-29, round 3)`() {
+        val states = listOf(MomentState("08:00", "done"), MomentState("12:00", "skipped"), MomentState("20:00", "open"))
+        assertEquals(listOf(true, true, false, false), listOf("08:00", "12:00", "20:00", "21:00").map { Routines.closed(states, it) })
+        assertTrue(Routines.closed(listOf(MomentState(null, "done")), null))
+        assertFalse(Routines.closed(listOf(MomentState(null, "missed")), null))
+    }
+
     @Test fun `widget - rows with something left first, finished ones after`() {
         val logs = listOf(done("r1", 14, "08:00"), done("r1", 14, "20:00"), done("r2", 14, count = 8))
         val rows = Routines.widgetRows(Routines.overview(listOf(pills, water, sport), logs, at(14, 21)))
