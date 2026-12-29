@@ -1772,9 +1772,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until
   the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
   (every platform) "+N" counts all that is left out, and an event of several days goes on all its days. In the **Planning** and
-  **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts):
-  today and the next day first, then each day still in view; the last line has "+N" and opens the day. Below that nothing
-  folds. The Month widget folds them too; the Week widget names them last.
+  **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts) and
+  only as far as that brings more appointments, tasks or routines into view; with none in reach (today's are over, the
+  next too far down) every all-day event keeps its line. The last line has "+N" and opens the day. Days below what is
+  in view don't fold. The Month widget folds them too; the Week widget names them last.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the
   watch, the PC and the website. The outline says most: solid is an appointment or a time slot, dashed (Android: an
   outline without a fill) is a task or a routine. The icon tells the two of each pair apart: an appointment has none, a
