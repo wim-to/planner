@@ -222,8 +222,8 @@ among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, a
 time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
 follow their deadline and planning. PC and web have no Volgorde pages either. Accounts shows "On this
 device" (Health Connect, phone calendars; on Windows the start-up and mini-timer switches) and, since the next round, the Backup (export, import). On a phone the running timer shows
-only on **Tijd** (Wim, 2026-12-28): a card under the summary with its stop button, and the running time ("0:50") as a
-badge on Tijd in the bottom bar, in view on every tab. A tablet keeps the timer bar above the drawer, next to +, as high as + (56dp).
+only on **Tijd** (Wim, 2026-12-28): a card under the summary with its stop button, and a small dot in the primary color
+on Tijd in the bottom bar, in view on every tab (Wim, 2026-12-29: no time in it; a screen reader still says it). A tablet keeps the timer bar above the drawer, next to +, as high as + (56dp).
 With the drawer pulled up so far that it would reach the top bar, + fades away until it comes down again.
 The drawer's project chips fade
 out at an edge where more chips are hidden (toward the filter, and at the start once scrolled). A tap on
@@ -235,7 +235,7 @@ one clipped line instead of letters broken over lines. Tijd lists only projects 
 in the period; with none, one line says so. A count routine counts in times in the Routines summary,
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
 built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
-only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
+only after 5 minutes (the refresh button always does). No "Reset zoom" button on the phone.
 One tick circle for tasks and routines on every device (drawer, Taken, Routines; PC and web `TickCircle.jsx`, widgets and watch too): a ring in the item's
 colour, a routine's icon inside it, filled with a check when done (a counted routine at its goal too, still +1
 per tap) or a cross when all of today was skipped (Wim, 2026-12-27). A task's circle is half filled while in
@@ -272,9 +272,11 @@ all-day cell under the pointer lights up; PC/web: no dashed frames on every day,
 the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
 dropdown). The views read Planning, Maand, Week, 3 dagen, Dag everywhere.
 **On a phone (Android) they are icons in a Material 3 floating toolbar at the bottom, with + beside it** (Wim, 2026-12-28), together in the
-middle of the screen. Vandaag is a round button above +, only while today is out of view. All three leave while the calendar
-scrolls down and come back on scrolling up a little (never with a screen reader on). With the drawer pulled up the toolbar
-and Vandaag are gone and + rides on the drawer's edge. The
+middle of the screen. There is no Vandaag button on a phone (Wim, 2026-12-29): tapping the chosen view again, or Kalender in the
+bottom bar while the calendar shows, goes to today and to the current hour. Both leave while the calendar
+scrolls down and come back on scrolling up a little (never with a screen reader on). Pulling the drawer up takes the toolbar and +
+along on its edge while they fade away together (Wim, 2026-12-29). The drawer also follows a finger that drags up or
+down on the bottom bar (Wim, 2026-12-29). The
 default view in settings lists the views in the same order.
 The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
 big tiles side by side on top (2026-12-17; each with its state, "3 of 5 shown", "4 projects";
@@ -788,8 +790,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens with
   the current week on the second row (Wim, 2026-12-27), also when it is chosen from another view, and Vandaag goes
   back there. Another month opens on the week with its 1st. When fewer than three weeks fit (a phone on
-  its side) the current week is at the top. Back from a tapped day finds the same weeks. There is no sideways swipe and no
-  pull to refresh in Maand (pulling down goes to earlier weeks). On the PC and the website the mouse wheel, a trackpad, a finger or
+  its side) the current week is at the top. Back from a tapped day finds the same weeks. There is no sideways swipe in Maand. On the PC and the website the mouse wheel, a trackpad, a finger or
   Page Up / Page Down scroll; the arrows still go a month at a time; a search result opens with its own week on
   the second row; and the weeks scroll on while a dragged task is held near the top or bottom edge.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
@@ -814,7 +815,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   2026-12-17; before, Dag or Planning, whichever was chosen last). Back (Android) or the mouse's back button or Alt+Left (Windows/web)
   returns to the view and day it came from, such as Maand (Wim, 2026-12-17; 2026-12-16 to 12-17 it
   didn't); Planning opens on the tapped day again; choosing a view with the buttons on top ends that.
-- **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
+- **Vandaag only when today is out of view** (Wim, 2026-12-15; the PC, the website and a tablet, a phone has no button since 2026-12-29): Dag on another
   day, 3 dagen and Week without today, Maand with today's week scrolled off screen, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
@@ -2014,10 +2015,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Calendar"):
   - **Week row** on a phone (Wim, 2026-12-28): Dag, 3 dagen and Week have the days of the week as joined tiles on top, weekday and date
     only, today in a circle and the days on screen highlighted in Dag and 3 dagen. A tap opens that day (3 dagen: from that day), holding it
-    starts a whole-day item, and a task dropped on it is planned for that whole day. When 3 dagen runs into the next week the row
-    moves along. Under it, Dag has its compact items and logged time on one line and all-day items as chips side by side; 3 dagen has its
-    own dates above the columns with the compact items beside them; Week stacks them under each tile. Maand leaves compact
-    items out on a phone; the PC, the website and a tablet keep them.
+    starts a whole-day item, and a task dropped on it is planned for that whole day. The row always starts on the first day of the week
+    from Settings; when 3 dagen runs into the next week it shows the week of its first day (Wim, 2026-12-29). It hides while the
+    month is folded out under the title. Under it every column has its own date as a title in Dag, 3 dagen and Week. Dag has its compact items
+    after the date and the logged time at the end of that line; Week stacks them under each date. Maand shows compact
+    items as icons at the bottom of a day only when the day has room left for them (Wim, 2026-12-29).
   - Day header on a tablet: weekday and date on one line (today's date in a filled circle), logged time beside
     it or, in a narrow column, small below it. The all-day row is always there, low when no shown
     day has an all-day item, and outlined while a task is dragged; no label.
@@ -2064,7 +2066,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there (the PC
     and the website too, Wim 2026-12-17; dragging stays in the side panel beside the calendar). On a phone the top bar has no previous/next arrows (a wide window
-    keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
+    keeps them) and no timer button: a new timer is made with +. The + button hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
   - Every edit screen (afspraak, tijdslot, taak, tijdregistratie, Toggl entry, project) saves with
@@ -2545,7 +2547,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Showing it:** offline, or while changes wait, the refresh button becomes a cloud icon
     (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);
     its label says when the data was last updated and how many changes wait, and pressing it tries
-    again. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
+    again. On Android the refresh button stands in the top bar of every tab and replaces pulling the screen down
+    (Wim, 2026-12-29): it shows a moving shape while refreshing, and a cloud while offline, while changes wait or when something couldn't be
+    updated (red then). A tap on the cloud opens a dialog with what is wrong and Retry; the red banner is gone. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
 
 - **Weather** (Wim, 2026-12-26, every platform but the watch and widgets): an **opened** event, project time or planned
   routine shows an icon, the temperature and the chance of rain (of snow when it snows), "8° · 70%", with the day it is

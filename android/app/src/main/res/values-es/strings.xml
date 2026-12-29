@@ -287,8 +287,11 @@
     <string name="notice_offline_gone">“%1$s” ya no existe. Tu cambio sin conexión no se ha guardado.</string>
     <string name="notice_offline_refused">Se ha rechazado tu cambio sin conexión en “%1$s”: %2$s</string>
     <string name="account_gone">La cuenta de esta fuente ya no está conectada.</string>
-    <string name="offline_status">Sin conexión. Última actualización a las %1$s.</string>
-    <string name="offline_status_never">Sin conexión.</string>
+    <string name="action_refresh">Actualizar</string>
+    <string name="sync_failed_title">No se pudo actualizar todo</string>
+    <string name="sync_offline_title">Sin conexión</string>
+    <string name="sync_waiting_title">Cambios aún por enviar</string>
+    <string name="offline_status">Última actualización a las %1$s.</string>
     <plurals name="notice_offline_sent">
         <item quantity="one">Cambio sin conexión guardado</item>
         <item quantity="many">%1$d cambios sin conexión guardados</item>
@@ -573,11 +576,6 @@
         <item quantity="one">+%1$d más</item>
         <item quantity="many">+%1$d más</item>
         <item quantity="other">+%1$d más</item>
-    </plurals>
-    <plurals name="errors_more">
-        <item quantity="one">y %1$d más</item>
-        <item quantity="many">y %1$d más</item>
-        <item quantity="other">y %1$d más</item>
     </plurals>
     <plurals name="after_hours">
         <item quantity="one">%1$d hora</item>

@@ -1,5 +1,20 @@
 # Technical decisions
 
+## 2026-12-29: The phone's calendar after a day of use
+
+Wim used v3.29 and asked for these changes (issues 506 to 518). They change parts of the entry of 2026-12-28 about the floating toolbar.
+
+- **No Vandaag button on the phone.** The chosen view tapped again, or Kalender in the bottom bar, goes to today. The PC, the website and a tablet keep
+  their button; they have the room.
+- **The refresh button replaces pulling the screen down**, on every tab. It also carries what the red banner and the offline icon showed:
+  a cloud, red when something failed, with the details in a dialog. One place for everything about being up to date.
+- **The toolbar and "+" ride on the Taken sheet and fade together**, and the sheet can be pulled up from the bottom bar.
+- **A date title above every column** in Dag, 3 dagen and Week, and the week row in all three, always from the first day of the week in Settings.
+- **Compact items in Maand** came back on the phone, as icons, only in days with room left (2026-12-28 left them out).
+- **The timer's badge** is a dot without the time.
+- **Dark theme:** the calendar panel is lighter than what is around it, as in light.
+- **A task dragged from a list** lands above the finger. Items moved within the calendar keep the spot where they were picked up, or they would jump at the start.
+
 ## 2026-12-29: Repairs of the audit of 2026-12-29
 
 - **An expired Google sign-in keeps its reminders** on the phone and the watch, as it keeps what it shows (2026-12-23). Until then the

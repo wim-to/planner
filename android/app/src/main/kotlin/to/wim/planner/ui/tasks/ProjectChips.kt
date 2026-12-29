@@ -85,7 +85,7 @@ fun ProjectChips(projects: List<Project>, goals: Map<String, GoalRow>, drag: Dra
                 label = { Text(if (left != null) p.name + " · " + Format.duration(left, hour) else p.name, maxLines = 1) },
                 leadingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(18.dp))
+                        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.width(4.dp))
                         ColorDot(hexColor(p.color), size = 10)
                     }

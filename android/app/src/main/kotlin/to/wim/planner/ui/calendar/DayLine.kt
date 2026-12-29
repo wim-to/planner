@@ -75,7 +75,8 @@ fun DayLine(
     center: Boolean = true,
     past: Boolean = false,
     onOpenEvent: (CalEvent) -> Unit,
-    onOpenDay: () -> Unit,
+    /** Null: the icons are no buttons, a tap or hold is for the day under them. */
+    onOpenDay: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val groups = lineGroups(labels, rank)
@@ -93,8 +94,8 @@ fun DayLine(
             // One icon for the entry, without a count (Wim, 2026-12-09): it opens its event, or the
             // day when it holds several.
             Row(
-                m.heightIn(min = 20.dp)
-                    .clickable(role = Role.Button) { if (g.items.size == 1) onOpenEvent(g.items[0].event) else onOpenDay() }
+                m.heightIn(min = DAY_LINE)
+                    .then(if (onOpenDay == null) Modifier else Modifier.clickable(role = Role.Button) { if (g.items.size == 1) onOpenEvent(g.items[0].event) else onOpenDay() })
                     .semantics(mergeDescendants = true) { contentDescription = names },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -102,7 +103,7 @@ fun DayLine(
             }
         } else {
             // With names, every item is its own name that opens its own event (Wim, 2026-12-09).
-            Row(m.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(m.heightIn(min = DAY_LINE), verticalAlignment = Alignment.CenterVertically) {
                 icon()
                 Spacer(Modifier.width(3.dp))
                 g.items.forEachIndexed { i, l ->
@@ -125,14 +126,14 @@ fun DayLine(
             val gap = if (small) SMALL_GAP else GAP
             val (fit, rest) = iconSlots(maxWidth, groups.size, max, size, gap)
             val h = if (center) Arrangement.spacedBy(gap, Alignment.CenterHorizontally) else Arrangement.spacedBy(gap)
-            Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = h, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = DAY_LINE), horizontalArrangement = h, verticalAlignment = Alignment.CenterVertically) {
                 groups.take(fit).forEach { g -> group(g, Modifier) }
                 if (rest > 0) {
                     // The dot: there are more than fit (Wim, 2026-12-12, instead of "+n"). Opens the day.
                     val more = pluralStringResource(R.plurals.month_more, rest, rest)
                     Box(
-                        Modifier.heightIn(min = 20.dp)
-                            .clickable(role = Role.Button, onClick = onOpenDay)
+                        Modifier.heightIn(min = DAY_LINE)
+                            .then(if (onOpenDay == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpenDay))
                             .semantics { contentDescription = more },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -154,6 +155,9 @@ fun pastIcon(color: Color, past: Boolean): Color = if (past) lerp(color, Materia
 
 /** How far a past day's icons fade toward the surface. */
 internal const val PAST_ICON = 0.5f
+
+/** The height of the line of icons. */
+internal val DAY_LINE = 20.dp
 
 private val ICON = 14.dp
 private val GAP = 4.dp

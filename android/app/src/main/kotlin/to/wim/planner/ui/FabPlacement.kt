@@ -36,11 +36,17 @@ object FabPlacement {
     fun barRoom(besideFab: Boolean): Int = BAR_HEIGHT + barBottom(besideFab)
 
     /**
-     * Whether "+" and the timer bar riding on the drawer's top edge still fit below the top bar:
-     * the drawer's top at [sheetTop] (pixels from the screen's top) leaves [need] pixels above it
-     * under [topLimit]. Pulled up further they step aside, instead of sliding into the status bar.
+     * How visible the toolbar and "+" are with the drawer pulled up by [rise] (negative pixels, [rise]) of
+     * the [travel] it can go: they fade together over the middle of the way and are gone before it is open.
      */
-    fun fitsAboveSheet(sheetTop: Float, need: Int, topLimit: Int): Boolean = sheetTop - need >= topLimit
+    fun overSheetAlpha(rise: Int, travel: Int): Float {
+        if (rise >= 0) return 1f
+        if (travel <= 0) return 0f
+        return (1f - (-rise.toFloat() / travel - FADE_FROM) / (FADE_TO - FADE_FROM)).coerceIn(0f, 1f)
+    }
+
+    private const val FADE_FROM = 0.2f
+    private const val FADE_TO = 0.8f
 
     /**
      * How far (dp) a snackbar keeps above the bottom of the tab's screen: above "+" while it shows

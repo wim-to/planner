@@ -97,6 +97,16 @@ class MonthGridTest {
     }
 
     @Test
+    fun `icons only take the room that items leave`() {
+        val chip = 14.dp
+        // A week of 106 dp has 80 dp under the number: four lines of 15 dp leave the 20 dp of the icons, five don't.
+        assertEquals(true, MonthGrid.iconRoom(106.dp, 0, chip))
+        assertEquals(true, MonthGrid.iconRoom(106.dp, 4, chip))
+        assertEquals(false, MonthGrid.iconRoom(105.dp, 4, chip))
+        assertEquals(false, MonthGrid.iconRoom(106.dp, 5, chip))
+    }
+
+    @Test
     fun `a month's outer corners are round`() {
         // December 2026 starts on a Tuesday and ends on a Thursday; weeks start on Monday.
         fun of(day: Int, col: Int) = MonthGrid.corners(java.time.LocalDate.of(2026, 12, day), col)

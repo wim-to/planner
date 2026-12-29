@@ -107,8 +107,9 @@ private val MONTH_GAP = 1.dp
  * view; holding a day (on an item too) starts a new item for that whole day, as a tap on the all-day
  * row of the time grid (Wim, 2026-12-11). Items don't move in the month: holding one no longer lifts
  * it (Wim, 2026-12-11).
- * On a wide screen the day line ([dayLine], [DayLine]) shows as icons beside the number, without the
- * working location (it is on almost every day). A phone leaves it out (Wim, 2026-12-28).
+ * The day line ([DayLine]) shows as icons, without the working location (it is on almost every day): on a
+ * wide screen beside the number ([iconsBeside]), on a phone at the bottom of the day, only while the day's
+ * own items leave that room ([MonthGrid.iconRoom]; Wim, 2026-12-29).
  */
 @Composable
 fun MonthView(
@@ -124,7 +125,7 @@ fun MonthView(
     /** Whether today's week is on screen, so Vandaag shows only while it is not. */
     onTodayShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    dayLine: Boolean = true,
+    iconsBeside: Boolean = true,
 ) {
     DenseText(true) {
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
@@ -194,7 +195,7 @@ fun MonthView(
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(MonthGrid.COUNT) { i ->
                     MonthWeek(
-                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW, dayLine,
+                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW, weekH, iconsBeside,
                         onOpen = { open(it) }, onCreate = { create(it) }, modifier = Modifier.fillMaxWidth().height(weekH),
                     )
                 }
@@ -216,7 +217,8 @@ private fun MonthWeek(
     fit: Int,
     chipH: Dp,
     colW: Dp,
-    dayLine: Boolean,
+    weekH: Dp,
+    iconsBeside: Boolean,
     onOpen: (LocalDate) -> Unit,
     onCreate: (LocalDate) -> Unit,
     modifier: Modifier,
@@ -251,10 +253,11 @@ private fun MonthWeek(
     ) {
         Row(Modifier.fillMaxSize()) {
             week.forEachIndexed { col, d ->
-                val labels = if (!dayLine) emptyList() else agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
+                val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
                     .map { model.lineLabel(it.event!!, it.label!!) }
                 MonthDay(
-                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, past = d < today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col), d == today), centred = !dayLine, labels = labels, rank = model.labelRank,
+                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, past = d < today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col), d == today), centred = !iconsBeside, labels = labels, rank = model.labelRank,
+                    iconsUnder = MonthGrid.iconRoom(weekH, layout.linesUsed(col), chipH),
                     onOpenEvent = { onOpen(d) },
                     dragging = drag.dragging, primary = primary, onOpen = { onOpen(d) }, onCreate = { onCreate(d) },
                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -303,6 +306,8 @@ private fun MonthDay(
     /** The number in the middle of the tile: nothing stands beside it. */
     centred: Boolean,
     labels: List<LineLabel>,
+    /** With a [centred] number: whether the bottom of the tile has room for the [labels]' icons. */
+    iconsUnder: Boolean,
     rank: (String) -> Int,
     onOpenEvent: (to.wim.planner.data.model.CalEvent) -> Unit,
     dragging: Boolean,
@@ -314,13 +319,14 @@ private fun MonthDay(
     val newLabel = stringResource(R.string.action_new)
     val label = Format.dayLong(d)
     val scheme = MaterialTheme.colorScheme
+    val tones = calendarTones()
     val fill = when {
         hovered -> scheme.primary.copy(alpha = 0.16f)
         isToday -> scheme.secondaryContainer
-        !inMonth -> scheme.surfaceContainerLow
+        !inMonth -> tones.outside
         // The weekend a shade darker, so the weeks can be told apart.
-        d.dayOfWeek.value >= 6 -> scheme.surface
-        else -> scheme.surfaceContainerLowest
+        d.dayOfWeek.value >= 6 -> tones.weekend
+        else -> tones.day
     }
     Column(
         modifier.padding(MONTH_GAP)
@@ -367,6 +373,10 @@ private fun MonthDay(
         // Two places with icons as small as the digits, and the dot when there are more (Wim, 2026-12-12).
         if (!centred) DayLine(labels, iconsOnly = true, rank = rank, max = 2, small = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
         }
+        if (centred && iconsUnder && labels.isNotEmpty()) {
+            Spacer(Modifier.weight(1f))
+            DayLine(labels, iconsOnly = true, rank = rank, max = 3, small = true, past = past, onOpenEvent = onOpenEvent, onOpenDay = null, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp))
+        }
     }
 }
 
@@ -391,7 +401,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
         past -> pastText(true)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val look = if (task) Modifier.plannedLook(fill, MaterialTheme.colorScheme.surfaceContainerLowest, shape) else Modifier.clip(shape).background(fill)
+    val look = if (task) Modifier.plannedLook(fill, calendarTones().panel, shape) else Modifier.clip(shape).background(fill)
     Row(
         modifier.then(look)
             .padding(horizontal = 4.dp),
@@ -433,6 +443,13 @@ object MonthGrid {
         val content = height / weeks - MONTH_GAP * 2 - MONTH_HEAD
         return ((content + MONTH_CHIP_GAP) / (chip + MONTH_CHIP_GAP)).toInt().coerceAtLeast(0)
     }
+
+    /**
+     * Whether a day tile in a week [height] high has room at its bottom for a line of icons, under the
+     * [used] lines of its own items: an icon never takes the room of an item.
+     */
+    fun iconRoom(height: Dp, used: Int, chip: Dp): Boolean =
+        height - MONTH_GAP * 2 - MONTH_HEAD - (chip + MONTH_CHIP_GAP) * used >= DAY_LINE
 
     /** A week's height when the weeks share [height]: at least enough for the day number and two lines. */
     fun weekHeight(height: Dp, weeks: Int, chip: Dp): Dp =

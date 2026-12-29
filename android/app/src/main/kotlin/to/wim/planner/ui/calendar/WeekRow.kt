@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,20 +43,16 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.rememberBuzz
 import java.time.LocalDate
 
-/** Which days the week row over Dag and 3 dagen shows (Wim, 2026-12-28). Plain, so it is unit tested. */
+/** Which days the week row on a phone shows (Wim, 2026-12-28). Plain, so it is unit tested. */
 object WeekDays {
     const val COUNT = 7
 
     /**
-     * The week of [first], the first of the [viewed] days on screen; moved on by as many days as those
-     * run into the next week, so all of them are always in it.
+     * The week of [first], the first day on screen. It always starts on the first day of the week from
+     * Instellingen, also when 3 dagen runs into the next week (Wim, 2026-12-29).
      */
-    fun of(first: LocalDate, viewed: Int, weekStart: Int): List<LocalDate> {
-        val week = Dates.weekStartOf(first, weekStart)
-        val last = first.plusDays(viewed - 1L)
-        val from = if (last > week.plusDays(COUNT - 1L)) last.minusDays(COUNT - 1L) else week
-        return (0L until COUNT).map { from.plusDays(it) }
-    }
+    fun of(first: LocalDate, weekStart: Int): List<LocalDate> =
+        Dates.weekStartOf(first, weekStart).let { week -> (0L until COUNT).map(week::plusDays) }
 
     /** The day under [x] in a row [width] wide. */
     fun at(x: Float, width: Float, days: List<LocalDate>): LocalDate? =
@@ -64,7 +61,7 @@ object WeekDays {
 
 /** The look of one day in the week row. */
 internal enum class DayLook {
-    /** A plain white tile. */
+    /** A plain tile. */
     PLAIN,
 
     /** The one day shown (Dag). */
@@ -96,7 +93,7 @@ internal fun DayTile(day: LocalDate, today: LocalDate, look: DayLook, shape: Sha
         hovered -> scheme.primaryContainer to scheme.onPrimaryContainer
         look == DayLook.CHOSEN -> scheme.primary to scheme.onPrimary
         look == DayLook.RANGE -> scheme.primaryContainer to scheme.onPrimaryContainer
-        else -> scheme.surfaceContainerLowest to scheme.onSurface
+        else -> calendarTones().tile to scheme.onSurface
     }
     // On the chosen day today's circle turns round: the tile already is in the accent colour.
     val inverse = look == DayLook.CHOSEN && !hovered
@@ -148,7 +145,7 @@ internal fun Modifier.dayGestures(day: LocalDate, chosen: Boolean, onTap: () -> 
 }
 
 /**
- * The week over Dag and 3 dagen on a phone (Wim, 2026-12-28), the [viewed] days highlighted: a tap on a
+ * The week over the hours on a phone (Wim, 2026-12-28), the [viewed] days highlighted: a tap on a
  * day goes there. [hovered]: the day a dragged item would land on.
  */
 @Composable
@@ -156,7 +153,8 @@ internal fun WeekRow(days: List<LocalDate>, viewed: List<LocalDate>, today: Loca
     Row(modifier.fillMaxWidth()) {
         days.forEachIndexed { i, day ->
             val at = viewed.indexOf(day)
-            val look = if (at < 0) DayLook.PLAIN else if (viewed.size == 1) DayLook.CHOSEN else DayLook.RANGE
+            // In Week every day is shown, so none stands out.
+            val look = if (at < 0 || viewed.size >= WeekDays.COUNT) DayLook.PLAIN else if (viewed.size == 1) DayLook.CHOSEN else DayLook.RANGE
             // The days shown together lie against each other, the others 3 dp apart.
             val before = if (look == DayLook.RANGE && at > 0) 0.dp else 1.5.dp
             val after = if (look == DayLook.RANGE && at < viewed.size - 1) 0.dp else 1.5.dp
@@ -169,25 +167,25 @@ internal fun WeekRow(days: List<LocalDate>, viewed: List<LocalDate>, today: Loca
 }
 
 /**
- * The date over a column of 3 dagen on a phone, "ma 28", with what is compact that day beside it
- * ([labels]): one item with its name, several as icons (Wim, 2026-12-28).
+ * The date over a column on a phone, "ma 28", the same in Dag, 3 dagen and Week (Wim, 2026-12-29), with
+ * what is compact that day beside it ([labels]). [narrow]: Week's columns, only the date in the middle.
  */
 @Composable
-internal fun ColumnDate(day: LocalDate, isToday: Boolean, logged: String, onTap: () -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier, labels: @Composable (Modifier) -> Unit) {
+internal fun ColumnDate(day: LocalDate, isToday: Boolean, logged: String, narrow: Boolean, onTap: () -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier, labels: (@Composable RowScope.(Modifier) -> Unit)?) {
     val color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Row(modifier.height(textHeight(36.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
-            Modifier.height(textHeight(36.dp)).clip(RoundedCornerShape(10.dp)).dayGestures(day, false, onTap, onHold, logged).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
+            (if (narrow) Modifier.weight(1f) else Modifier).height(textHeight(36.dp)).clip(RoundedCornerShape(10.dp)).dayGestures(day, false, onTap, onHold, logged).padding(horizontal = if (narrow) 0.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (narrow) Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(3.dp),
         ) {
-            Text(Format.dayShort(day), style = MaterialTheme.typography.labelMedium, color = if (isToday) color else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-            Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1, softWrap = false)
+            Text(Format.dayShort(day), style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = if (isToday) color else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            Text(day.dayOfMonth.toString(), style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = color, maxLines = 1, softWrap = false)
         }
-        labels(Modifier.weight(1f))
+        labels?.invoke(this, Modifier.weight(1f))
     }
 }
 
-/** The white panel the calendar lies on under the tinted top of a phone, round at its top corners (Wim, 2026-12-28). */
+/** The panel the calendar lies on under the tinted top of a phone, round at its top corners (Wim, 2026-12-28). */
 @Composable
 internal fun Modifier.calendarPanel(): Modifier =
-    this.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+    this.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(calendarTones().panel)

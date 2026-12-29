@@ -32,6 +32,16 @@ class MonthLayoutTest {
     }
 
     @Test
+    fun theLinesADayUsesCountBarsAboveAndTheMoreLine() {
+        val busy = listOf("1", "2", "3", "4", "5")
+        val w = week(listOf(busy, listOf("lang"), listOf("lang", "x")) + List(4) { emptyList() }, 4)
+        assertEquals(4, w.linesUsed(0))
+        assertEquals(1, w.linesUsed(1))
+        assertEquals(2, w.linesUsed(2))
+        assertEquals(0, w.linesUsed(3))
+    }
+
+    @Test
     fun aDayWhoseItemsJustFitShowsThemAll() {
         val w = week(listOf(listOf("1", "2", "3")) + List(6) { emptyList() }, 3)
         assertEquals(3, w.bars.size)

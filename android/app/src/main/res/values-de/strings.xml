@@ -287,8 +287,11 @@
     <string name="notice_offline_gone">„%1$s“ gibt es nicht mehr. Deine Offline-Änderung wurde nicht gespeichert.</string>
     <string name="notice_offline_refused">Deine Offline-Änderung an „%1$s“ wurde abgelehnt: %2$s</string>
     <string name="account_gone">Das Konto dieser Quelle ist nicht mehr verbunden.</string>
-    <string name="offline_status">Offline. Zuletzt aktualisiert um %1$s.</string>
-    <string name="offline_status_never">Offline.</string>
+    <string name="action_refresh">Aktualisieren</string>
+    <string name="sync_failed_title">Nicht alles konnte aktualisiert werden</string>
+    <string name="sync_offline_title">Offline</string>
+    <string name="sync_waiting_title">Noch zu sendende Änderungen</string>
+    <string name="offline_status">Zuletzt aktualisiert um %1$s.</string>
     <plurals name="notice_offline_sent">
         <item quantity="one">Offline-Änderung gespeichert</item>
         <item quantity="other">%1$d Offline-Änderungen gespeichert</item>
@@ -565,10 +568,6 @@
     <plurals name="month_more">
         <item quantity="one">+%1$d weiterer</item>
         <item quantity="other">+%1$d weitere</item>
-    </plurals>
-    <plurals name="errors_more">
-        <item quantity="one">und %1$d weiterer</item>
-        <item quantity="other">und %1$d weitere</item>
     </plurals>
     <plurals name="after_hours">
         <item quantity="one">%1$d Stunde</item>
