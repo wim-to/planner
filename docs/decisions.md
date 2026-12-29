@@ -4637,3 +4637,6 @@ in `docs/planner-spec.md` ("All-day events", "Icons", "Week row", "A status per 
   Planning only, and is the fold-out month folded to one line.
 - **Taps beside the phone's floating toolbar do nothing.** Material's guidelines have no rule for the space around a floating toolbar; Android's accessibility
   advice is 48dp targets with 8dp between them, so that is what is kept free.
+- **An event with times over several days is a slim line per day**: Planning drew it at full height on each of its days with
+  "19:30–19:00", which was true for none of them. Item heights in Planning stay stepped (44 at least, 17 per hour, 112 at most), not in
+  proportion: an hour in true proportion to a workday would be unreadable or fill the screen.

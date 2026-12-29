@@ -7,6 +7,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.AgendaItem
+import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.DisplayFormat
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Outbox
@@ -17,6 +18,7 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.watch.DayPart
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -65,6 +67,24 @@ object Format {
 
     /** An agenda item's time: only the start for a task planned in Google Tasks, which has no end. */
     fun range(a: AgendaItem): String = if (Planning.noEnd(a.task)) time(a.start) else range(a.start, a.end)
+
+    /** The time of [a] as [day] lists it: "vanaf 19:30", "9 jan – 13 jan" or "tot 19:00" for one over several days ([DayPart]). */
+    fun range(res: Resources, a: AgendaItem, day: LocalDate): String = when (a.part(day, zone)) {
+        null -> range(a)
+        DayPart.FIRST -> res.getString(R.string.time_from, time(a.start))
+        DayPart.MIDDLE -> dayMonth(Dates.dayOf(a.start, zone)) + " – " + dayMonth(DayPart.lastDay(a.start, a.end, zone))
+        DayPart.LAST -> res.getString(R.string.time_until, time(a.end))
+    }
+
+    /** An event's day and times in a list without days: "za 5 dec, 10:00–11:00", with both days when it ends on another. */
+    fun daysAndTimes(e: CalEvent): String {
+        val day = dayMedium(Dates.dayOf(e.start, zone))
+        return when {
+            e.allDay -> day
+            Dates.overMidnight(e.start, e.end, zone) -> day + ", " + time(e.start) + " – " + dayMedium(Dates.dayOf(e.end, zone)) + ", " + time(e.end)
+            else -> day + ", " + range(e.start, e.end)
+        }
+    }
 
     /**
      * A task's planning in a list row: "za 5 dec 10:00–11:00" (Wim: end times, not durations), the

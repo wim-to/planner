@@ -94,6 +94,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.delay
+import to.wim.planner.watch.DayPart
 import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchRoutine
@@ -130,10 +131,19 @@ internal fun clock(ms: Long): String = WatchView.clock(ms, ZoneId.systemDefault(
 private fun range(start: Long, end: Long, noEnd: Boolean = false): String = WatchView.range(start, end, noEnd, ZoneId.systemDefault(), LocalTimeFormat.current)
 
 @Composable
-private fun span(item: WatchItem): String =
-    if (item.allDay) stringResource(R.string.all_day) else range(item.start, item.end, item.noEnd)
+private fun span(item: WatchItem, day: LocalDate = dayOf(item.start)): String =
+    if (item.allDay) stringResource(R.string.all_day) else when (WatchView.part(item, day, ZoneId.systemDefault())) {
+        null -> range(item.start, item.end, item.noEnd)
+        DayPart.FIRST -> stringResource(R.string.time_from, clock(item.start))
+        DayPart.MIDDLE -> dayMonth(dayOf(item.start)) + " – " + dayMonth(DayPart.lastDay(item.start, item.end, ZoneId.systemDefault()))
+        DayPart.LAST -> stringResource(R.string.time_until, clock(item.end))
+    }
 
 private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** "5 dec", as the phone's Format.dayMonth. */
+@Composable
+private fun dayMonth(date: LocalDate): String = WatchView.dayMonth(date, locale())
 
 /** A day as the phone's lists write it: "za 5 dec". */
 @Composable
@@ -328,7 +338,7 @@ private val ANSWERS = listOf(
  * time slot has the same colour and shows the time slot's list icon, as on the phone.
  */
 @Composable
-private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: String?, onClick: () -> Unit) {
+private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, day: LocalDate, extra: String?, onClick: () -> Unit) {
     val accent = colorOf(item.color)
     val surface = MaterialTheme.colorScheme.surfaceContainer
     Card(
@@ -347,9 +357,9 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
                 Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
             }
-            Text(span(item), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(span(item, day), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = if (item.allDay) 1 else 2, overflow = TextOverflow.Ellipsis)
+        Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = if (item.allDay || WatchView.part(item, day, ZoneId.systemDefault()) != null) 1 else 2, overflow = TextOverflow.Ellipsis)
         extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
@@ -480,12 +490,13 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
                         val since = WatchView.overdueSince(item, task, ZoneId.systemDefault(), today)
                         TaskButton(
                             task.copy(color = task.color ?: item.color),
-                            secondary = since?.let { dayMedium(it) } ?: span(item),
+                            secondary = since?.let { dayMedium(it) } ?: span(item, LocalDate.parse(day.date)),
                             secondaryColor = if (since != null) MaterialTheme.colorScheme.error else null,
                         ) { open(Routes.task(task.id)) }
                     } else {
                         EventCard(
                             item,
+                            LocalDate.parse(day.date),
                             extra = listOfNotNull(where(item), item.taskIds.size.takeIf { it > 0 }?.let { n -> pluralTasks(n) }).joinToString(" · ").ifEmpty { null },
                             onClick = { open(Routes.item(item.key)) },
                         )
@@ -839,7 +850,15 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
         if (item.slot) {
             detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_slot) })
         }
-        detail(Icons.Outlined.Schedule, { null }, { dayMedium(dayOf(item.start)) + if (item.allDay) "" else " " + range(item.start, item.end, item.noEnd) })
+        detail(Icons.Outlined.Schedule, { null }, {
+            // One that ends on another day names that day too.
+            val more = !item.allDay && !item.noEnd && item.end > item.start && dayOf(item.end - 1) != dayOf(item.start)
+            dayMedium(dayOf(item.start)) + when {
+                item.allDay -> ""
+                more -> " " + clock(item.start) + " – " + dayMedium(dayOf(item.end)) + " " + clock(item.end)
+                else -> " " + range(item.start, item.end, item.noEnd)
+            }
+        })
         item.calendar?.let { name -> colorDetail(item.calendarColor, { stringResource(R.string.field_calendar) }, name) }
         if (item.free) detail(Icons.Outlined.WorkOutline, { null }, { stringResource(R.string.availability_free) })
         item.place?.let { place ->

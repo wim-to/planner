@@ -50,6 +50,8 @@
     <string name="view_schedule">Programma</string>
     <string name="schedule_nothing">Niente in programma</string>
     <string name="all_day">Tutto il giorno</string>
+    <string name="time_from">dalle %1$s</string>
+    <string name="time_until">fino alle %1$s</string>
     <string name="add_time">Aggiungi ora</string>
     <string name="no_end">Nessuna fine</string>
     <string name="no_time">Nessun orario</string>

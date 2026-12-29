@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import to.wim.planner.watch.DayPart
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
@@ -83,6 +84,9 @@ object WatchView {
 
     /** A day as the phone's lists write it (Format.dayMedium): "za 5 dec", without abbreviation dots. */
     fun dayMedium(day: LocalDate, locale: Locale): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
+
+    /** "5 dec", as the phone's Format.dayMonth. */
+    fun dayMonth(day: LocalDate, locale: Locale): String = DateTimeFormatter.ofPattern("d MMM", locale).format(day).replace(".", "")
 
     /** A day as a heading, as the phone's widgets (Format.dayHeading): "Za 5 dec". */
     fun dayHeading(day: LocalDate, locale: Locale): String = dayMedium(day, locale).replaceFirstChar { it.titlecase(locale) }
@@ -185,11 +189,18 @@ object WatchView {
         return ((now - start).toFloat() / plannedMs).coerceIn(0f, 1f)
     }
 
-    /** The appointment going on now or coming next today or later: not all-day, not a time slot. */
+    /** What [day] shows of [item] when it runs over several days ([DayPart]); null for all others. */
+    fun part(item: WatchItem, day: LocalDate, zone: ZoneId): DayPart? =
+        if (item.allDay || item.noEnd || item.routine != null) null else DayPart.of(item.start, item.end, day, zone)
+
+    /**
+     * The appointment going on now or coming next today or later: not all-day, not a time slot. One of a day
+     * or longer counts until it starts, as on the phone (Agenda.next).
+     */
     fun next(s: WatchSnapshot, now: Long): WatchItem? =
         s.days.asSequence()
             .flatMap { it.items.asSequence() }
-            .filter { !it.allDay && !it.slot && it.taskId == null && it.routine == null && it.end > now }
+            .filter { !it.allDay && !it.slot && it.taskId == null && it.routine == null && it.end > now && (it.start > now || !DayPart.long(it.start, it.end)) }
             .minByOrNull { it.start }
 
     /**

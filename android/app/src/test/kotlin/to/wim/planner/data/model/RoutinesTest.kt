@@ -364,7 +364,7 @@ class RoutinesTest {
         assertEquals(listOf("Overleg", "Sporten"), out[0].second.map { it.title })
         assertEquals(Dates.at(day(14), 18 * 60, zone), out[0].second[1].start)
         assertTrue(out[1].second.single().allDay)
-        assertEquals(WidgetLine.Kind.TASK, WidgetLine.of(out[1].second.single()))
+        assertEquals(WidgetLine.Kind.TASK, WidgetLine.of(out[1].second.single(), out[1].first, zone))
     }
 
     @Test fun `watch - rows with their second line in the phone's words`() {

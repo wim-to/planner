@@ -50,6 +50,8 @@
     <string name="view_schedule">Schedule</string>
     <string name="schedule_nothing">Nothing planned</string>
     <string name="all_day">All day</string>
+    <string name="time_from">from %1$s</string>
+    <string name="time_until">until %1$s</string>
     <string name="add_time">Add time</string>
     <string name="no_end">No end</string>
     <string name="no_time">No time</string>

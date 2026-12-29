@@ -50,6 +50,8 @@
     <string name="view_schedule">Terminübersicht</string>
     <string name="schedule_nothing">Nichts geplant</string>
     <string name="all_day">Ganztägig</string>
+    <string name="time_from">ab %1$s</string>
+    <string name="time_until">bis %1$s</string>
     <string name="add_time">Uhrzeit hinzufügen</string>
     <string name="no_end">Kein Ende</string>
     <string name="no_time">Keine Uhrzeit</string>

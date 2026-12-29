@@ -35,6 +35,7 @@ import {
     dayBlocks,
     eventsLoadedOn,
     dropStart,
+    dayPart,
     overMidnight,
     chipLayout,
     titleLines,
@@ -2314,9 +2315,21 @@ function ScheduleEntry({ block, day, t }) {
     };
     // Timed blocks carry their minutes of the day; all-day ones don't.
     const allDay = block.start === undefined;
+    // Over several days: one slim line on each, with what that day tells of it (Wim, 2026-12-29).
+    const span = allDay || block.noEnd ? null : isTask ? taskTimes(block.task) : ev;
+    const part = span && dayPart(span.start, span.end, day);
+    const slim = allDay || !!part;
+    const dayMonth = (d) => fmtDate(d, locale, { day: "numeric", month: "short" }).replace(/\./g, "");
+    const partText = {
+        first: () => t("time.from", { time: fmtTime(span.start) }),
+        middle: () => `${dayMonth(span.start)} – ${dayMonth(new Date(span.end.getTime() - 1))}`,
+        last: () => t("time.until", { time: fmtTime(span.end) }),
+    };
     const when = allDay
         ? null
-        : isTask && block.noEnd
+        : part
+          ? partText[part]()
+          : isTask && block.noEnd
           ? fmtTime(atMinutes(day, block.start))
           : block.event
             ? // Its own times, not this day's part of an event past midnight.
@@ -2327,11 +2340,11 @@ function ScheduleEntry({ block, day, t }) {
         <button
             type="button"
             ref={ref}
-            className={`sched-item${allDay ? " whole" : ""}${isTask ? " planned" : ""}${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
+            className={`sched-item${slim ? " whole" : ""}${isTask ? " planned" : ""}${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 minHeight: scheduleItemHeight(
-                    allDay ? null : block.end - block.start,
+                    slim ? null : ev ? (ev.end - ev.start) / 60000 : block.end - block.start,
                 ),
             }}
             onPointerDown={(e) =>

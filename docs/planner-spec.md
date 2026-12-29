@@ -758,7 +758,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   2026-12-03): near its end the next four weeks load and join it, and at its top the four weeks
   before, up to ten years either way, keeping the place on screen; there is no sideways swipe here,
   and previous/next or a new date starts again from that day, with that day on top. Another view opens on the day on top of the list. A timed item is as high as its length
-  asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item 64 px. A tap on a date opens that day; a task
+  asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item 36 px, one line. A tap on a date opens that day; a task
   dropped on a day is planned on it for the whole day.
   The list fills the screen by itself for at most half a year; past that it grows only by scrolling, so an empty stretch never
   loads years. On the PC and the website the list is one stop for the Tab key; the up and down arrows go through it.
@@ -1762,6 +1762,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   goes under everything already on its days, so a lower line is never filled with something that belongs
   later. Maand, the month dots, the widgets and the watch leave the working location out (it is on almost every day).
   Logic: `windows/src/lib/wholeDay.js`, `android/.../data/model/WholeDay.kt`.
+- **An event or task with times that runs over several days** (Wim, 2026-12-29) is one slim line on each of its days in Planning,
+  the widgets and the watch (which list it once, on the first day it is still on), at its place by start time. The first day
+  says "vanaf 19:30", the last "tot 19:00", a day between them the dates it runs ("9 jan – 12 jan"). One shorter than a
+  day (22:00–02:00) stays an ordinary item with both times on its first day. One of a day or longer is "Volgende" (widget,
+  watch) only until it starts. Logic: `dayPart` in `windows/src/lib/planning.js`, `android/shared/.../watch/DayPart.kt`.
 - **How many show**: the all-day row shows 6 lines, or fewer in a low window (at most two fifths of its height,
   never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
   them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until

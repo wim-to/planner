@@ -40,6 +40,8 @@ export default {
   'view.schedule': 'Terminübersicht',
   'view.resetZoom': 'Zoom zurücksetzen',
   'cal.nothingPlanned': 'Nichts geplant',
+  'time.from': 'ab {time}',
+  'time.until': 'bis {time}',
   'view.today': 'Heute',
   'view.prev': 'Zurück',
   'view.next': 'Weiter',

@@ -40,6 +40,8 @@ export default {
   'view.schedule': 'Planning',
   'view.resetZoom': 'Zoom herstellen',
   'cal.nothingPlanned': 'Niets gepland',
+  'time.from': 'vanaf {time}',
+  'time.until': 'tot {time}',
   'view.today': 'Vandaag',
   'view.prev': 'Vorige',
   'view.next': 'Volgende',

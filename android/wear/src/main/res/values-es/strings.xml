@@ -27,6 +27,8 @@
     <string name="today">Hoy</string>
     <string name="tomorrow">Mañana</string>
     <string name="all_day">Todo el día</string>
+    <string name="time_from">desde las %1$s</string>
+    <string name="time_until">hasta las %1$s</string>
     <string name="worked_today">Hoy %1$s</string>
     <string name="worked_week">Esta semana %1$s</string>
     <string name="more">Más</string>

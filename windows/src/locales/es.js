@@ -40,6 +40,8 @@ export default {
   'view.schedule': 'Agenda',
   'view.resetZoom': 'Restablecer zoom',
   'cal.nothingPlanned': 'Nada previsto',
+  'time.from': 'desde las {time}',
+  'time.until': 'hasta las {time}',
   'view.today': 'Hoy',
   'view.prev': 'Anterior',
   'view.next': 'Siguiente',

@@ -203,16 +203,16 @@ object WidgetData {
      * The days of a list that scrolls, with the all-day events folded as far as it takes to see what
      * has a time without scrolling (Wim, 2026-12-29): in [room] the first two days go together, one all-day line less at a
      * time from the day with the most, until both fit or each has one; then every next day in what is left. Nothing else is
-     * hidden, and what starts below the room keeps all its lines. [height]: of a line, [head]: of the heading of day number i.
+     * hidden, and what starts below the room keeps all its lines. [height]: of a line of day number i, [head]: of its heading.
      */
-    fun foldToFit(days: List<List<AgendaItem>>, room: Float, head: (Int) -> Float, height: (AgendaItem) -> Float): List<List<AgendaItem>> {
+    fun foldToFit(days: List<List<AgendaItem>>, room: Float, head: (Int) -> Float, height: (Int, AgendaItem) -> Float): List<List<AgendaItem>> {
         val out = days.toMutableList()
         var left = room
         var from = 0
         while (from < days.size && left > 0) {
             val group = from until (if (from == 0) minOf(2, days.size) else from + 1)
             val lines = group.map { i -> days[i].count { it.allDayEvent } }.toIntArray()
-            fun size() = group.sumOf { i -> (head(i) + out[i].sumOf { height(it).toDouble() }.toFloat()).toDouble() }.toFloat()
+            fun size() = group.sumOf { i -> (head(i) + out[i].sumOf { height(i, it).toDouble() }.toFloat()).toDouble() }.toFloat()
             while (size() > left) {
                 val g = lines.indices.filter { lines[it] > 1 }.maxByOrNull { lines[it] } ?: break
                 lines[g]--

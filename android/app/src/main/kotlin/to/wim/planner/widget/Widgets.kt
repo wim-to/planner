@@ -536,7 +536,7 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
     val faded = if (!a.allDay && Agenda.past(a, now, zone)) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
     val title = a.title.ifBlank { ctx.getString(R.string.no_title) }
     val muted = GlanceTheme.colors.onSurfaceVariant
-    when (WidgetLine.of(a)) {
+    when (WidgetLine.of(a, day, zone)) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
         WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
             if (a.task != null) TaskMark(a.task, settings, a.color)
@@ -547,7 +547,7 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
                 Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
             } else if (!a.allDay) {
-                Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
+                Text(Format.range(ctx.resources, a, day), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
             }
             // An open task stays solid: only what is over and done with fades.
@@ -560,6 +560,7 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     KindMark(a)
                     Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                    if (!a.allDay) Text(Format.range(ctx.resources, a, day), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 1)
                     if (a.more > 0) Text(ctx.getString(R.string.all_day_more, a.more), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 }
                 InnerTasks(a, settings)
@@ -651,10 +652,10 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
 private const val LIST_TOP = 2 * 12f + 48f + 6f
 
 /** About how high an [AgendaLine] is, in dp, with the phone's font size [scale]: enough to tell how much is in view. */
-private fun lineHeight(a: AgendaItem, now: Long, scale: Float): Float {
+private fun lineHeight(a: AgendaItem, day: LocalDate, now: Long, scale: Float): Float {
     fun text(sp: Float) = sp * 1.2f * scale
     val inner = a.tasks.size * 17f
-    return when (WidgetLine.of(a)) {
+    return when (WidgetLine.of(a, day, zone)) {
         WidgetLine.Kind.TASK -> maxOf(24f, text(13f))
         WidgetLine.Kind.ALL_DAY -> 6f + maxOf(18f, text(14f) + inner)
         WidgetLine.Kind.EVENT -> (if (WidgetData.ongoing(a, now)) 12f else 6f) + maxOf(32f, text(14f) + text(12f) + inner)
@@ -673,7 +674,7 @@ private fun DayList(all: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDa
     val days = WidgetData.foldToFit(
         all.map { it.second }, LocalSize.current.height.value - LIST_TOP,
         head = { i -> if (all[i].first == today) 0f else 12f + 12f * 1.2f * scale },
-        height = { lineHeight(it, now, scale) },
+        height = { i, a -> lineHeight(a, all[i].first, now, scale) },
     ).mapIndexed { i, items -> all[i].first to items }
     LazyColumn(modifier) {
         if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
@@ -1055,7 +1056,7 @@ private fun NextBlock(next: AgendaItem?, today: LocalDate, width: Dp, lines: Int
         } else {
             Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             val day = Dates.dayOf(next.start, zone)
-            val time = Format.range(next)
+            val time = Format.range(ctx.resources, next, day)
             if (lines > 1) Text(if (day == today) time else Format.dayMedium(day) + " " + time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
     }

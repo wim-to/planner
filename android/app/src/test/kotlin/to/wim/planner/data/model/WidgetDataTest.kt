@@ -132,7 +132,7 @@ class WidgetDataTest {
         val next = listOf(whole("e"), whole("f"), item("call", "09:00", "10:00"))
         // Every line 10 high, a heading 5 above every day but today.
         fun fold(room: Float, days: List<List<AgendaItem>> = listOf(today, next)) =
-            WidgetData.foldToFit(days, room, { if (it == 0) 0f else 5f }) { 10f }.map { d -> d.joinToString(" ") { it.title + if (it.more > 0) "+${it.more}" else "" } }
+            WidgetData.foldToFit(days, room, { if (it == 0) 0f else 5f }) { _, _ -> 10f }.map { d -> d.joinToString(" ") { it.title + if (it.more > 0) "+${it.more}" else "" } }
         assertEquals(listOf("a b c d meeting", "e f call"), fold(85f))
         assertEquals(listOf("a b c+1 meeting", "e f call"), fold(84f))
         assertEquals(listOf("a b+2 meeting", "e f call"), fold(65f))

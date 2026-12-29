@@ -842,6 +842,18 @@ export function dropStart(y, hourHeight, grab, duration, { step = 15, overMidnig
 export const overMidnight = (start, end) => end > start && new Date(end.getTime() - 1).toDateString() !== start.toDateString();
 
 /**
+ * What one day of a list shows of something with times (`start`, `end`: Date) that runs over several
+ * days (Wim, 2026-12-29): 'first' only its start (when it takes a day or longer; a shorter one, 22:00 to 2:00, keeps
+ * both times that day), 'middle' the dates it runs, 'last' only its end. Null: an ordinary item. Android: DayPart.
+ */
+export function dayPart(start, end, day) {
+  if (!overMidnight(start, end)) return null;
+  const from = dayStart(day);
+  if (start >= from) return end - start >= 86400000 ? 'first' : null;
+  return end > addDays(from, 1) ? 'middle' : 'last';
+}
+
+/**
  * The end (minutes of the day) of a block whose bottom edge is dragged to `pointerMinutes`: on the
  * `step` grid, at least one step after its start and not past midnight (Android: Planning.resizeMinute).
  */

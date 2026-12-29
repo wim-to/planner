@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalResources
 import to.wim.planner.data.model.ScheduleItemSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
@@ -356,6 +357,9 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     // An open task keeps its colour after its time, until it is ticked off (Wim, 2026-12-08).
     val past = Agenda.past(a, model.now, model.zone)
     val color = pastColor(hexColor(a.color), past)
+    // Over several days: one slim line on each, with what that day tells of it (Wim, 2026-12-29).
+    val part = a.part(day, model.zone)
+    val res = LocalResources.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val icon = ItemMark.icon(ItemKind.of(a), narrow = false)
     val inset = if (icon != null) 24.dp else 0.dp
@@ -384,7 +388,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
         else -> Modifier
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = (if (a.allDay) ScheduleItemSize.ALL_DAY else maxOf(48, ScheduleItemSize.height((a.end - a.start) / Dates.MINUTE))).dp)
+        Modifier.fillMaxWidth().heightIn(min = (if (a.allDay || part != null) ScheduleItemSize.ALL_DAY else maxOf(48, ScheduleItemSize.height((a.end - a.start) / Dates.MINUTE))).dp)
             // A planned task is outlined, as in every other view (Wim, 2026-12-18); events and slots are filled.
             .then(if (a.task != null) Modifier.plannedLook(color, calendarTones().panel, shape) else Modifier.clip(shape).background(blockFill(hexColor(a.color), if (past) PAST_FILL else 1f)))
             .then(outline)
@@ -414,7 +418,17 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                 color = pastText(past),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            if (part != null) {
+                Text(
+                    Format.range(res, a, day),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
         if (a.overdue && a.task != null) {
             // Planned before today and not done (Wim, 2026-12-08): its old day and time in the error
@@ -428,7 +442,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                     maxLines = 1,
                 )
             }
-        } else if (!a.allDay) {
+        } else if (!a.allDay && part == null) {
             Text(
                 Format.range(a),
                 style = MaterialTheme.typography.bodySmall,

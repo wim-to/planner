@@ -17,6 +17,7 @@ import androidx.wear.tiles.TileBuilders.Tile
 import to.wim.planner.wear.MainActivity
 import to.wim.planner.wear.PhoneLook
 import to.wim.planner.wear.ui.tileColors
+import to.wim.planner.watch.DayPart
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchStore
 import to.wim.planner.wear.WatchView
@@ -35,7 +36,8 @@ class NextTile : Material3TileService(defaultColorScheme = tileColors) {
                     text(ctx.getString(if (snap == null) R.string.open_phone else R.string.nothing_planned).layoutString, maxLines = 3)
                 } else {
                     // As the phone's widgets: the time as a range, "Nu" while it is going on.
-                    val range = PhoneLook.range(next.start, next.end, snap)
+                    // One of a day or longer: only when it starts.
+                    val range = if (DayPart.long(next.start, next.end)) ctx.getString(R.string.time_from, PhoneLook.clock(next.start, snap)) else PhoneLook.range(next.start, next.end, snap)
                     val time = if (WatchView.ongoing(next, now)) ctx.getString(R.string.now) + " · " + range else range
                     val where = next.place ?: if (next.call) ctx.getString(R.string.video_call) else null
                     titleCard(

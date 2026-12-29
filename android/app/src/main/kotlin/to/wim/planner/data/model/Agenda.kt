@@ -2,6 +2,7 @@ package to.wim.planner.data.model
 
 import java.time.LocalDate
 import java.time.ZoneId
+import to.wim.planner.watch.DayPart
 
 /** One line of a day agenda: an event (slot or meeting with its tasks) or a loose planned task. */
 data class AgendaItem(
@@ -36,6 +37,10 @@ data class AgendaItem(
 
     /** An all-day event, which makes room first where there is too little ([Agenda.foldAllDay], Maand); not a task, a routine or a time slot. */
     val allDayEvent: Boolean get() = allDay && event != null && !slot
+
+    /** What [day] shows of it when it has times and runs over several days ([DayPart]); null for all others. */
+    fun part(day: LocalDate, zone: ZoneId): DayPart? =
+        if (allDay || overdue || routine != null || Planning.noEnd(task)) null else DayPart.of(start, end, day, zone)
 
     /** A working location ([WholeDay.isLocation]). */
     val location: Boolean get() = WholeDay.isLocation(event)
@@ -169,11 +174,14 @@ object Agenda {
         return items.filter { it !in gone }.map { if (it == all[keep - 1]) it.copy(more = gone.size) else it }
     }
 
-    /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */
+    /**
+     * The next thing that has not ended yet (timed items only), for the "Volgende" widget. One of a day or
+     * longer counts until it starts: it would hide all that comes during it.
+     */
     fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
         val today = Dates.dayOf(now, zone)
         return (0L..1L).asSequence().flatMap { day(today.plusDays(it), input, membership, settings, zone, today) }
-            .filter { !it.allDay && it.end > now }.minByOrNull { it.start }
+            .filter { !it.allDay && it.end > now && (it.start > now || !DayPart.long(it.start, it.end)) }.minByOrNull { it.start }
     }
 
     /**
