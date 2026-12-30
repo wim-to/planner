@@ -1,0 +1,60 @@
+# Watch emulator pictures
+
+| | Flow | Step | Detail | Screen |
+|---|---|---|---|---|
+| ✅ | main | calendar | picture | [main-calendar.png](shots/main-calendar.png) |
+| ✅ | main | calendar-scrolled | picture | [main-calendar-scrolled.png](shots/main-calendar-scrolled.png) |
+| ✅ | main | calendar-scrolled-2 | picture | [main-calendar-scrolled-2.png](shots/main-calendar-scrolled-2.png) |
+| ✅ | main | calendar-scrolled-3 | picture | [main-calendar-scrolled-3.png](shots/main-calendar-scrolled-3.png) |
+| ✅ | main | routines | picture | [main-routines.png](shots/main-routines.png) |
+| ✅ | main | routines-scrolled | picture | [main-routines-scrolled.png](shots/main-routines-scrolled.png) |
+| ✅ | main | routine | picture | [main-routine.png](shots/main-routine.png) |
+| ✅ | main | tasks | picture | [main-tasks.png](shots/main-tasks.png) |
+| ✅ | main | tasks-scrolled | picture | [main-tasks-scrolled.png](shots/main-tasks-scrolled.png) |
+| ✅ | main | time | picture | [main-time.png](shots/main-time.png) |
+| ✅ | main | time-scrolled | picture | [main-time-scrolled.png](shots/main-time-scrolled.png) |
+| ✅ | main | timer | picture | [main-timer.png](shots/main-timer.png) |
+| ✅ | main | start | picture | [main-start.png](shots/main-start.png) |
+| ✅ | main | task-late | picture | [main-task-late.png](shots/main-task-late.png) |
+| ✅ | main | task-late-scrolled | picture | [main-task-late-scrolled.png](shots/main-task-late-scrolled.png) |
+| ✅ | main | item-place | picture | [main-item-place.png](shots/main-item-place.png) |
+| ✅ | main | item-place-scrolled | picture | [main-item-place-scrolled.png](shots/main-item-place-scrolled.png) |
+| ✅ | main | item-invite | picture | [main-item-invite.png](shots/main-item-invite.png) |
+| ✅ | main | item-invite-scrolled | picture | [main-item-invite-scrolled.png](shots/main-item-invite-scrolled.png) |
+| ✅ | main | item-slot | picture | [main-item-slot.png](shots/main-item-slot.png) |
+| ✅ | main | item-whole-days | picture | [main-item-whole-days.png](shots/main-item-whole-days.png) |
+| ✅ | main | tasks-end | picture | [main-tasks-end.png](shots/main-tasks-end.png) |
+| ✅ | main | filter | picture | [main-filter.png](shots/main-filter.png) |
+| ✅ | main | filter-scrolled | picture | [main-filter-scrolled.png](shots/main-filter-scrolled.png) |
+| ✅ | tiles | timer | picture | [tiles-timer.png](shots/tiles-timer.png) |
+| ✅ | tiles | next | picture | [tiles-next.png](shots/tiles-next.png) |
+| ✅ | tiles | tasks | picture | [tiles-tasks.png](shots/tiles-tasks.png) |
+| ✅ | tiles | routines | picture | [tiles-routines.png](shots/tiles-routines.png) |
+| ✅ | tiles-signedout | 0 | picture | [tiles-signedout-0.png](shots/tiles-signedout-0.png) |
+| ✅ | tiles-signedout | 1 | picture | [tiles-signedout-1.png](shots/tiles-signedout-1.png) |
+| ✅ | tiles-signedout | 2 | picture | [tiles-signedout-2.png](shots/tiles-signedout-2.png) |
+| ✅ | tiles-signedout | 3 | picture | [tiles-signedout-3.png](shots/tiles-signedout-3.png) |
+| ✅ | idle | time | picture | [idle-time.png](shots/idle-time.png) |
+| ✅ | idle | timer | picture | [idle-timer.png](shots/idle-timer.png) |
+| ✅ | empty | calendar | picture | [empty-calendar.png](shots/empty-calendar.png) |
+| ✅ | empty | tasks | picture | [empty-tasks.png](shots/empty-tasks.png) |
+| ✅ | empty | time | picture | [empty-time.png](shots/empty-time.png) |
+| ✅ | signedout | calendar | picture | [signedout-calendar.png](shots/signedout-calendar.png) |
+| ✅ | ask | stop | picture | [ask-stop.png](shots/ask-stop.png) |
+| ✅ | ask | calendar-end | picture | [ask-calendar-end.png](shots/ask-calendar-end.png) |
+| ✅ | ask | new-event-title | picture | [ask-new-event-title.png](shots/ask-new-event-title.png) |
+| ✅ | ask | new-event | picture | [ask-new-event.png](shots/ask-new-event.png) |
+| ✅ | ask | new-event-scrolled | picture | [ask-new-event-scrolled.png](shots/ask-new-event-scrolled.png) |
+| ✅ | small | calendar | picture | [small-calendar.png](shots/small-calendar.png) |
+| ✅ | small | calendar-scrolled | picture | [small-calendar-scrolled.png](shots/small-calendar-scrolled.png) |
+| ✅ | small | calendar-scrolled-2 | picture | [small-calendar-scrolled-2.png](shots/small-calendar-scrolled-2.png) |
+| ✅ | small | tasks | picture | [small-tasks.png](shots/small-tasks.png) |
+| ✅ | small | routines | picture | [small-routines.png](shots/small-routines.png) |
+| ✅ | small | time | picture | [small-time.png](shots/small-time.png) |
+| ✅ | small | timer | picture | [small-timer.png](shots/small-timer.png) |
+| ✅ | small | routine | picture | [small-routine.png](shots/small-routine.png) |
+| ✅ | small | item-invite | picture | [small-item-invite.png](shots/small-item-invite.png) |
+| ✅ | small | item-whole-days | picture | [small-item-whole-days.png](shots/small-item-whole-days.png) |
+| ✅ | small | filter | picture | [small-filter.png](shots/small-filter.png) |
+| ✅ | small | empty | picture | [small-empty.png](shots/small-empty.png) |
+| ✅ | health | crashes | no crash or freeze in logcat |  |
