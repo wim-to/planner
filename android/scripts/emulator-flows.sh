@@ -287,14 +287,14 @@ adb logcat -c
 # launcher, so it went empty or was gone (Wim, 2026-12-20 and 12-30). It must show its list right
 # after it is placed, after a refresh and when the launcher starts again.
 FLOW=widget-full
-# full_check STEP: a line of the list stands on the home screen within 30 s.
+# full_check STEP TEXT: the list's first line stands on the home screen within 30 s.
 full_check() {
   local start=$SECONDS page=0
   adb shell input keyevent KEYCODE_HOME
   sleep 1
   while [ $((SECONDS - start)) -lt 30 ]; do
     dump
-    if $UI find "$OUT/ui.xml" "Druk 0." --contains > /dev/null; then
+    if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
       shot "$FLOW-$1"
       result OK "$1" "the widget shows its list after $((SECONDS - start)) s" "$FLOW-$1.png"
       return
@@ -319,16 +319,22 @@ full_widget() {
       tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap"
       sleep 4
     fi
-    full_check "placed-$busy"
+    full_check "placed-$busy" "Druk 0.$((busy - 1))"
     adb shell cmd jobscheduler run -f $PKG 1347177042 > /dev/null   # Alarms.REFRESH_JOB
     sleep 12
-    full_check "refreshed-$busy"
+    full_check "refreshed-$busy" "Druk 0.$((busy - 1))"
     adb shell am force-stop "$launcher"
     sleep 5
-    full_check "launcher-again-$busy"
+    full_check "launcher-again-$busy" "Druk 0.$((busy - 1))"
   done
-  log "What the widget weighed, and what Android said:"
-  adb logcat -d | grep -E "Widget [0-9]+ |FAILED BINDER|TransactionTooLarge|Widget host dead" | tee "$OUT/widget-full.txt" | tail -n 60
+  # The picture alone can look right while Android dropped the last one: its log tells.
+  adb logcat -d > "$OUT/logcat.txt"
+  grep -E "Widget [0-9]+ \(" "$OUT/logcat.txt"
+  if grep -E "TransactionTooLarge|Widget [0-9]+ could not be drawn" "$OUT/logcat.txt" > "$OUT/widget-full.txt"; then
+    result FAIL delivered "Android dropped the widget $(grep -c . "$OUT/widget-full.txt") times: too heavy (widget-full.txt)"
+  else
+    result OK delivered "Android handed every picture to the launcher"
+  fi
 }
 if [ "$PART" = widget ]; then full_widget; finish; fi
 

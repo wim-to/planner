@@ -102,6 +102,13 @@ class DemoSeedTest {
     }
 
     @Test
+    fun busyFillsTheComingTwoWeeks() {
+        val more = DemoSeed(today, zone, now, busy = 5).data().events - seed.data().events.toSet()
+        assertEquals(70, more.size)
+        assertEquals((0L until 14L).map { today.plusDays(it) }.toSet(), more.map { java.time.Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() }.toSet())
+    }
+
+    @Test
     fun optionsAreReadAndBadValuesIgnored() {
         val o = DemoOptions.parse("theme=dark\nlang=en\nview=day\nanchor=2026-12-14\ndata=empty\nload_ms=50\nnonsense\nother=1")
         assertEquals(DemoOptions("dark", "en", "day", LocalDate.of(2026, 12, 14), true, 50), o)
@@ -112,6 +119,8 @@ class DemoSeedTest {
         assertEquals(DemoOptions(), DemoOptions.parse(""))
         assertEquals(true, DemoOptions.parse("network=off").offline)
         assertEquals(false, DemoOptions.parse("network=on").offline)
+        assertEquals(12, DemoOptions.parse("busy=12").busy)
+        assertEquals(0, DemoOptions.parse("busy=veel").busy)
     }
 
     @Test

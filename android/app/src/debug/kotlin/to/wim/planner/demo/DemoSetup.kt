@@ -82,13 +82,13 @@ data class DemoOptions(
     /** The date the app opens on; null = today. */
     val anchor: LocalDate? = null,
     val empty: Boolean = false,
-    /** `busy=12`: that many more appointments on each of the coming two weeks' days (a full Planning widget). */
-    val busy: Int = 0,
     val loadMs: Long = 600,
     /** `network=off`: loads fail as offline (the app shows what it kept from the last start). */
     val offline: Boolean = false,
     /** `onboarding=new` or `onboarding=back`: the first start on this phone (new account, or one that used Planner). */
     val onboarding: String? = null,
+    /** `busy=12`: that many more appointments on each of the coming two weeks' days (a full Planning widget). */
+    val busy: Int = 0,
 ) {
     companion object {
         fun parse(text: String): DemoOptions {
