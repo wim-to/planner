@@ -37,4 +37,12 @@ class WidgetFirstFrameRuleTest {
         // Glance's onDeleted takes it first: a second one is null, and finishing that crashed Planner (2026-12-30).
         assertFalse("Widgets.kt calls goAsync()", Regex("""=\s*goAsync\(\)""").containsMatchIn(widgets))
     }
+
+    @Test
+    fun `a layout that gets rows added is emptied first`() {
+        // Android applies a widget's next version to the views that are there: the rows of before stay otherwise.
+        val filled = Regex("""\.addView\((R\.id\.\w+)""").findAll(widgets).map { it.groupValues[1] }.toSet()
+        assertTrue("No layout gets rows added; the rule looks at the wrong file", filled.isNotEmpty())
+        filled.forEach { assertTrue("$it is filled without removeAllViews", widgets.contains("removeAllViews($it)")) }
+    }
 }

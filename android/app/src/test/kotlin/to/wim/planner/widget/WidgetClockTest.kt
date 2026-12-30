@@ -44,6 +44,13 @@ class WidgetClockTest {
     }
 
     @Test
+    fun `text in a small place never gets a line higher than that place`() {
+        assertEquals(12f, WidgetClock.fitted(12f, 22f, 1f), 0.01f)
+        assertEquals(10f, WidgetClock.fitted(12f, 12f, 1f), 0.01f)
+        assertEquals(10f, WidgetClock.fitted(12f, 12f, 1.5f) * 1.5f, 0.01f)
+    }
+
+    @Test
     fun `a line grows with a large text size and never gets lower than its own height`() {
         assertEquals(18f, WidgetClock.line(18f, 12f, 1f), 0.01f)
         assertEquals(30f, WidgetClock.line(18f, 12f, 2f), 0.01f)

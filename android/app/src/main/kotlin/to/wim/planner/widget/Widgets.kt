@@ -260,7 +260,7 @@ private fun Header(
         // A tap on the title opens the app at the widget's place (Calendar, Tasks, Routines or Time);
         // 40 dp high like the + so it is easy to hit.
         Row(GlanceModifier.defaultWeight().height(40.dp).clickable(titleAction ?: Widgets.openApp(ctx)), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = if (narrow && plus != null) 13.sp else 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = if (narrow && plus != null) dateText(13f, 17f) else 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             if (sub != null && !narrow) {
                 Spacer(GlanceModifier.width(6.dp))
                 Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
@@ -1392,13 +1392,13 @@ private fun WeekColumns(days: List<LocalDate>, agenda: Map<LocalDate, List<Agend
     val perMin = line / ((to - from) * 60f)
     val column = width / 7f - 4f
     // One cell high there is only room for the names and the dates.
-    val circle = (height - textLine(15f, 11f)).coerceIn(14f, 22f)
+    val circle = (height - if (column < 26f) 15f else textLine(15f, 11f)).coerceIn(14f, 22f)
     Row(GlanceModifier.fillMaxSize()) {
         days.forEach { d ->
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 2.dp).clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (column < 26f) Format.dayShort(d).take(2) else Format.dayShort(d), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = dateText(11f)), maxLines = 1)
+                Text(if (column < 26f) Format.dayShort(d).take(2) else Format.dayShort(d), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = if (column < 26f) dateText(11f, 14f) else dateText(11f)), maxLines = 1)
                 Box(GlanceModifier.size(circle.dp).cornerRadius((circle / 2f).dp).background(if (d == today) GlanceTheme.colors.primary else LocalWidgetBackground.current ?: GlanceTheme.colors.surface), contentAlignment = Alignment.Center) {
-                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurface, fontSize = dateText(12f), fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurface, fontSize = dateText(12f, circle), fontWeight = FontWeight.Bold), maxLines = 1)
                 }
                 Box(GlanceModifier.height(6.dp), contentAlignment = Alignment.Center) {
                     if ((due[d] ?: 0) > 0) Box(GlanceModifier.size(4.dp).cornerRadius(2.dp).background(GlanceTheme.colors.error)) {}
@@ -1494,13 +1494,11 @@ internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long,
                 Row(GlanceModifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (run != null) {
                         StopButton(run, align = Alignment.CenterStart)
-                        Spacer(GlanceModifier.width(6.dp))
                         Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
-                            Chrono(run, left - MIN_TAP.value - 6f)
+                            Chrono(run, left - MIN_TAP.value)
                         }
                     } else {
                         PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start), align = Alignment.CenterStart)
-                        Spacer(GlanceModifier.width(6.dp))
                         Text(ctx.getString(R.string.widget_no_timer), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
                     }
                 }
@@ -1626,6 +1624,10 @@ private fun textLine(min: Float, size: Float) = WidgetClock.line(min, size, Loca
 @Composable
 private fun dateText(size: Float) = WidgetClock.capped(size, LocalContext.current.resources.configuration.fontScale).sp
 
+/** [dateText] in a place [room] dp high: never so large that its line doesn't fit, where a widget shows nothing at all. */
+@Composable
+private fun dateText(size: Float, room: Float) = WidgetClock.fitted(size, room, LocalContext.current.resources.configuration.fontScale).sp
+
 /** The most lines a day of Maand gets: every one makes the widget heavier to hand to the launcher ([WidgetBudget]). */
 private const val MONTH_LINES = 6
 
@@ -1641,6 +1643,8 @@ private fun MonthTitles(items: List<AgendaItem>, more: Int, settings: PlannerSet
     val neutral = GlanceTheme.colors.surfaceVariant
     val px = (9 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     val day = RemoteViews(ctx.packageName, R.layout.widget_month_day)
+    // Android applies a widget's next version to the views that are there: without this the titles pile up.
+    day.removeAllViews(R.id.month_day)
     items.forEach { a ->
         val chip = RemoteViews(ctx.packageName, R.layout.widget_month_chip)
         val routine = a.routine?.let { TickMarks.routineColor(it.routine, settings) }
@@ -1683,13 +1687,14 @@ private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth:
         inMonth -> GlanceTheme.colors.onSurface
         else -> GlanceTheme.colors.outline
     }
+    val ring = if (size < 22f) 3f else 4f
     val number: @Composable () -> Unit = {
-        Text(d.dayOfMonth.toString(), style = TextStyle(color = color, fontSize = dateText(minOf(12f, size * 0.62f)), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
+        Text(d.dayOfMonth.toString(), style = TextStyle(color = color, fontSize = dateText(12f, if (deadline && d != today) size - 3f else size), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
     }
     when {
         d == today -> Box(GlanceModifier.size(size.dp).cornerRadius((size / 2f).dp).background(GlanceTheme.colors.primary), contentAlignment = Alignment.Center) { number() }
         deadline -> Box(GlanceModifier.size(size.dp).cornerRadius((size / 2f).dp).background(GlanceTheme.colors.error), contentAlignment = Alignment.Center) {
-            Box(GlanceModifier.size((size - 4f).dp).cornerRadius((size / 2f - 2f).dp).background(bg), contentAlignment = Alignment.Center) { number() }
+            Box(GlanceModifier.size((size - ring).dp).cornerRadius(((size - ring) / 2f).dp).background(bg), contentAlignment = Alignment.Center) { number() }
         }
         else -> Box(GlanceModifier.size(size.dp), contentAlignment = Alignment.Center) { number() }
     }
@@ -1805,7 +1810,6 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
             // In line with the headings above it.
             Image(image, if (tick.canTick) label else ctx.getString(R.string.routine_all_done), GlanceModifier.size(ROUTINE_TICK), colorFilter = tickTint(ink, tick))
         }
-        Spacer(GlanceModifier.width(4.dp))
         Column(GlanceModifier.defaultWeight()) {
             Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
             val sub = Routines.rowDetail(row, ctx.getString(R.string.routine_today)) { done, target -> ctx.getString(R.string.routine_progress, done, target) }
