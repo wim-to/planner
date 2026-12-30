@@ -62,17 +62,17 @@ fun FilterScreen(snapshot: WatchSnapshot?) {
         val calendars = snapshot?.filterCalendars.orEmpty()
         val projects = snapshot?.filterProjects.orEmpty()
         if (calendars.isNotEmpty()) {
-            header { stringResource(R.string.filter_calendars) }
+            sectionHeader { stringResource(R.string.filter_calendars) }
             calendars.forEach { c -> item { OptionSwitch(c, filter.calShown(c.id)) { set(filter.withCal(c.id, it)) } } }
         }
         if (projects.isNotEmpty()) {
-            header { stringResource(R.string.filter_projects) }
+            sectionHeader { stringResource(R.string.filter_projects) }
             projects.forEach { p -> item { OptionSwitch(p, filter.projectShown(p.id)) { set(filter.withProject(p.id, it)) } } }
         }
         // The Routines page's categories (no colour of their own).
         val categories = snapshot?.filterCategories.orEmpty()
         if (categories.isNotEmpty()) {
-            header { stringResource(R.string.filter_categories) }
+            sectionHeader { stringResource(R.string.filter_categories) }
             categories.forEach { c -> item { OptionSwitch(c, filter.categoryShown(c.id), dot = false) { set(filter.withCategory(c.id, it)) } } }
         }
     }

@@ -22,13 +22,13 @@ shot() {
   adb exec-out screencap -p > "$OUT/shots/$FLOW-$1.png"
   result OK "$1" "picture" "$FLOW-$1.png"
 }
-# seed [data]: the watch gets the demo data (full, idle, empty or signedout) and the app restarts.
+# seed [data] [language]: the watch gets the demo data (full, idle, empty or signedout) and the app restarts.
 seed() {
   adb shell am force-stop $PKG
-  adb shell am start -W -n $DEMO ${1:+--es data $1} > /dev/null
+  adb shell am start -W -n $DEMO ${1:+--es data $1} ${2:+--es lang $2} > /dev/null
   sleep 2
 }
-# open [screen]: the app on a screen (calendar, tasks, time, timer, start, filter, task/<id>, item/<key>).
+# open [screen]: the app on a screen (calendar, tasks, routines, time, timer, start, filter, task/<id>, item/<key>, routine/<key>).
 open() {
   adb shell am start -W -n $MAIN ${1:+--es screen $1} > /dev/null
   sleep 4
@@ -46,7 +46,9 @@ for theme in round; do
   seed
   # The first start after installing shows the system's "Starting…" for a while: wait it out.
   open calendar; sleep 15
-  open calendar;  shot calendar; up; shot calendar-scrolled
+  open calendar;  shot calendar; up; shot calendar-scrolled; up; shot calendar-scrolled-2; up; shot calendar-scrolled-3
+  open routines;  shot routines; up; shot routines-scrolled
+  open routine/r1; shot routine
   open tasks;     shot tasks; up; shot tasks-scrolled
   open time;      shot time; up; shot time-scrolled
   open timer;     shot timer
@@ -55,6 +57,7 @@ for theme in round; do
   open item/ev:lunch;   shot item-place; up; shot item-place-scrolled
   open item/ev:roadmap; shot item-invite; up; shot item-invite-scrolled
   open item/ev:slot;    shot item-slot
+  open item/ev:vakantie; shot item-whole-days
   open tasks;     up; up; up; up; shot tasks-end
   open filter;    shot filter; up; shot filter-scrolled
   # The tiles as Wear OS shows them, with the icon it draws on top itself (manifest, android:icon).
@@ -68,6 +71,14 @@ for theme in round; do
     sleep 8
     shot "$(echo "$tile" | tr '[:upper:]' '[:lower:]')"
   done
+  # Signed out, every tile says to open Planner on the phone.
+  FLOW=tiles-signedout
+  seed signedout
+  for index in 0 1 2 3; do
+    adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index $index > /dev/null
+    sleep 6
+    shot "$index"
+  done
   FLOW=idle
   seed idle
   open time;  shot time
@@ -80,6 +91,31 @@ for theme in round; do
   FLOW=signedout
   seed signedout
   open calendar; shot calendar
+  # The questions and the forms.
+  FLOW=ask
+  seed
+  adb shell am start -W -n $MAIN --es screen timer --es action stop > /dev/null; sleep 3; shot stop
+  seed
+  open calendar; for _ in 1 2 3 4 5 6 7 8; do up; done; shot calendar-end
+  # The "+" at the foot; it asks for the title at once: back to the form.
+  adb shell input tap 227 420; sleep 5; shot new-event-title; back; shot new-event; up; shot new-event-scrolled
+  # A small round watch, large text and the longest language together.
+  FLOW=small
+  adb shell wm size 384x384; adb shell settings put system font_scale 1.24; sleep 4
+  # Twice: right after the screen changes size the first one can come too late for the app.
+  seed full de; seed full de
+  open calendar;  shot calendar; up; shot calendar-scrolled; up; shot calendar-scrolled-2
+  open tasks;     shot tasks
+  open routines;  shot routines
+  open time;      shot time
+  open timer;     shot timer
+  open routine/r1; shot routine
+  open item/ev:roadmap;  shot item-invite
+  open item/ev:vakantie; shot item-whole-days
+  open filter;    shot filter
+  seed empty de
+  open calendar;  shot empty
+  adb shell wm size reset; adb shell settings put system font_scale 1.0
 done
 
 FLOW=health
