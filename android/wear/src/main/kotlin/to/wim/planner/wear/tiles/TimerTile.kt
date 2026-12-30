@@ -51,7 +51,7 @@ class TimerTile : Material3TileService(defaultColorScheme = tileColors) {
                 titleSlot = { text(ctx.getString(R.string.timer_start).layoutString) },
                 mainSlot = {
                     if (starts.isEmpty()) {
-                        text(ctx.getString(if (snap == null) R.string.open_phone else R.string.nothing_to_start).layoutString, maxLines = 3)
+                        text(ctx.getString(if (snap == null || !snap.signedIn) R.string.open_phone else R.string.nothing_to_start).layoutString, maxLines = 3)
                     } else {
                         val one = starts.size == 1
                         val tasks = snap?.tasks.orEmpty().associateBy { it.id }

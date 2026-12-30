@@ -11,6 +11,7 @@ import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchOption
+import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTarget
@@ -21,7 +22,7 @@ import to.wim.planner.wear.WatchStore
 /**
  * Debug builds only: gives the watch app made-up data as if the phone had sent it, so the
  * emulator tests can take pictures of every watch screen without a phone
- * (`adb shell am start -n <package>/to.wim.planner.wear.demo.WatchDemoActivity [--es data empty|idle]`).
+ * (`adb shell am start -n <package>/to.wim.planner.wear.demo.WatchDemoActivity [--es data empty|idle] [--es lang de]`).
  * The same people and projects as the phone's demo (DemoSeed.kt).
  */
 class WatchDemoActivity : Activity() {
@@ -33,7 +34,7 @@ class WatchDemoActivity : Activity() {
             "idle" -> demo().copy(running = null)
             else -> demo()
         }
-        WatchStore.receive(this, WatchCodec.encode(snapshot))
+        WatchStore.receive(this, WatchCodec.encode(snapshot.copy(lang = intent.getStringExtra("lang") ?: snapshot.lang)))
         finish()
     }
 
@@ -52,6 +53,7 @@ class WatchDemoActivity : Activity() {
             WatchTask("t3", "Homepage ontwerp", "Website herwerken", orange, deadline = tomorrow.toString(), status = "Bezig", statusGroup = "in_progress", canComplete = true),
             WatchTask("t4", "Offerte uitwerken", "Klant Delta", blue, planStart = at(today, 10), planEnd = at(today, 11), status = "Te doen", statusGroup = "to_do", canTime = true, canComplete = true),
             WatchTask("t5", "Mail beantwoorden", "Klant Delta", blue, planStart = at(today, 11), planEnd = at(today, 12), status = "Te doen", statusGroup = "to_do", canTime = true, canComplete = true),
+            WatchTask("t6", "Btw-aangifte indienen", "Administratie met een heel lange projectnaam", purple, planStart = at(tomorrow, 0), planEnd = at(tomorrow.plusDays(1), 0), planAllDay = true, status = "Te doen", statusGroup = "to_do", canComplete = true),
         )
         val days = listOf(
             WatchDay(today.toString(), listOf(
@@ -63,7 +65,11 @@ class WatchDemoActivity : Activity() {
             )),
             WatchDay(tomorrow.toString(), listOf(
                 WatchItem("ev:team", "Teamdag in Gent", at(tomorrow, 0), at(tomorrow.plusDays(1), 0), allDay = true, color = "#00796B", calendar = "Team"),
+                WatchItem("ev:vakantie", "Vakantie An met een lange titel erbij", at(tomorrow, 0), at(tomorrow.plusDays(4), 0), allDay = true, color = "#8E24AA", calendar = "Team", calendarColor = "#00796B"),
+                WatchItem("task:t6", "Btw-aangifte indienen", at(tomorrow, 0), at(tomorrow.plusDays(1), 0), allDay = true, color = purple, taskId = "t6"),
+                WatchItem("routine:r3", "Planten water geven", at(tomorrow, 0), at(tomorrow.plusDays(1), 0), allDay = true, color = "#2E7D32", routine = "r3", routineIcon = "plant", routineState = "planned"),
                 WatchItem("ev:tandarts", "Tandarts", at(tomorrow, 8, 30), at(tomorrow, 9), color = blue, calendar = "Wim"),
+                WatchItem("ev:festival", "Lichtfestival", at(tomorrow, 19, 30), at(tomorrow.plusDays(2), 19), color = orange, place = "Gent"),
             )),
         )
         return WatchSnapshot(
@@ -76,6 +82,12 @@ class WatchDemoActivity : Activity() {
             weekMinutes = 402,
             entries = listOf(WatchEntry("Mails", "Klant Delta", blue, at(today, 8), at(today, 9, 30))),
             starts = listOf(WatchStart(WatchStart.TASK, "t4", "Offerte uitwerken", "Klant Delta", blue), WatchStart(WatchStart.ENTRY, "e0", "Mails", "Klant Delta", blue)),
+            routines = listOf(
+                WatchRoutine("r1", "Medicatie", "pill", "08:00, 20:00", color = blue, progress = 0.5f, group = WatchRoutine.TODAY, line = "20:00 · 1 van 2"),
+                WatchRoutine("r2", "Vitamine D", "health", "08:00", late = true, color = orange, progress = 0f, group = WatchRoutine.TODAY),
+                WatchRoutine("r4", "Glas water", "drop", "3 van 8", count = true, color = "#0288D1", progress = 0.375f, group = WatchRoutine.DAY),
+                WatchRoutine("r5", "Sporten", "fitness", "3 van 3", finished = true, count = true, color = purple, progress = 1f, group = WatchRoutine.WEEK, due = false),
+            ),
             lang = "nl-BE",
             calendars = listOf(WatchCalendar("wim", "Wim", blue), WatchCalendar("team", "Team", "#00796B")),
             targets = listOf(WatchTarget("p1", "s1", "Klant Delta", "Taken Delta", blue), WatchTarget("p3", "s1", "Administratie met een heel lange projectnaam", "Admin", purple)),

@@ -434,6 +434,13 @@ switch on Android 12+ (device-only, off by default).
   at the round edge (`SurfaceTransformation`), and plain text keeps 12% of the screen width free on
   each side, so nothing is cut off by the round screen. Tasks are buttons with their tick circle in
   the project's colour.
+- **Something for a whole day is one slim line** (Wim, 2026-12-30: "All day events are too tall"): 32dp at the normal font size,
+  half an appointment; appointments, tasks and routines alike (`SlimRow`). An open task whose day has passed keeps two lines, with that
+  day in red. Material's card is never lower than 64dp and its button never lower than 52dp, whatever least height they get.
+- The name of a part of a list (a day, a deadline group, a routine section, Agenda's and Projecten in Filter) is in primary, "Te laat" in the
+  error colour; the name of a page or form is white.
+- An icon stands right beside its text, also when that breaks over two lines (`HugText`). The timer's ring is open at the bottom,
+  where the button is.
 - A detail page (an appointment, a task) and an empty list (only a note such as "Niets gepland")
   sit in the middle of the round screen when they fit, not right under the time; longer content
   starts at the top and scrolls (Wim, 2026-12-07).

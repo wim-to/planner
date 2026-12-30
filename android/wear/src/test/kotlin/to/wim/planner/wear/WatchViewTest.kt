@@ -286,4 +286,62 @@ class WatchViewTest {
         assertEquals(20L, WatchView.runningMinutes(at("00:10"), midnight, at("00:30")))
         assertEquals(0L, WatchView.runningMinutes(at("00:40"), midnight, at("00:30")))
     }
+
+    @Test
+    fun `days that passed and appointments that ended go when the phone sends nothing new`() {
+        val snap = WatchSnapshot(
+            days = listOf(
+                WatchDay(day.toString(), listOf(item("gisteren", "00:00", "23:00", allDay = true))),
+                WatchDay(day.plusDays(1).toString(), listOf(
+                    WatchItem("dag", "dag", at("00:00", day.plusDays(1)), at("00:00", day.plusDays(2)), allDay = true),
+                    WatchItem("voorbij", "voorbij", at("08:00", day.plusDays(1)), at("09:00", day.plusDays(1))),
+                    WatchItem("open", "open", at("08:00", day.plusDays(1)), at("09:00", day.plusDays(1)), taskId = "open"),
+                    WatchItem("klaar", "klaar", at("08:00", day.plusDays(1)), at("09:00", day.plusDays(1)), taskId = "klaar"),
+                    WatchItem("slot", "slot", at("08:00", day.plusDays(1)), at("09:00", day.plusDays(1)), slot = true, taskIds = listOf("open")),
+                    WatchItem("routine", "routine", at("08:00", day.plusDays(1)), at("08:00", day.plusDays(1)), routine = "r"),
+                    WatchItem("straks", "straks", at("11:00", day.plusDays(1)), at("12:00", day.plusDays(1))),
+                )),
+                WatchDay(day.plusDays(2).toString(), emptyList()),
+            ),
+            tasks = listOf(WatchTask("open", "open"), WatchTask("klaar", "klaar", statusGroup = "done")),
+        )
+        val days = WatchView.days(snap, zone, at("10:00", day.plusDays(1)))
+        assertEquals(listOf(day.plusDays(1)), days.map { it.first })
+        assertEquals(listOf("dag", "open", "slot", "routine", "straks"), days.single().second.map { it.key })
+        assertTrue(WatchView.days(null, zone, at("10:00")).isEmpty())
+    }
+
+    @Test
+    fun `worked time is today's only when the phone sent it today`() {
+        val snap = WatchSnapshot(at = at("23:50"))
+        assertTrue(WatchView.fromToday(snap, zone, at("23:59")))
+        assertFalse(WatchView.fromToday(snap, zone, at("00:01", day.plusDays(1))))
+    }
+
+    @Test
+    fun `an item's page names every day it runs`() {
+        val nl = WatchView.locale("nl-BE")!!
+        fun text(i: WatchItem) = WatchView.daysAndTimes(i, zone, "24h", nl).replace('\u00a0', ' ')
+        assertEquals("ma 7 dec 10:00–11:00", text(item("a", "10:00", "11:00")))
+        assertEquals("ma 7 dec 10:00", text(item("a", "10:00", "11:00").copy(noEnd = true)))
+        assertEquals("ma 7 dec", text(WatchItem("a", "a", at("00:00"), at("00:00", day.plusDays(1)), allDay = true)))
+        assertEquals("ma 7 dec – do 10 dec", text(WatchItem("a", "a", at("00:00"), at("00:00", day.plusDays(4)), allDay = true)))
+        assertEquals("ma 7 dec 22:00 – di 8 dec 02:00", text(WatchItem("a", "a", at("22:00"), at("02:00", day.plusDays(1)))))
+        // It may break after the dash and before the time, never inside a date.
+        assertEquals(3, WatchView.daysAndTimes(WatchItem("a", "a", at("00:00"), at("00:00", day.plusDays(4)), allDay = true), zone, "24h", nl).split(' ').size)
+        assertEquals("ma 7 dec 22:00–00:00", text(WatchItem("a", "a", at("22:00"), at("00:00", day.plusDays(1)))))
+    }
+
+    @Test
+    fun `the next appointment names its day unless it is today`() {
+        val nl = WatchView.locale("nl-BE")!!
+        fun nextDay(start: Long) = WatchView.nextDay(start, at("22:00"), zone, nl, "Morgen")
+        assertNull(nextDay(at("23:00")))
+        assertNull(nextDay(at("23:00", day.minusDays(1))))
+        assertEquals("Morgen", nextDay(at("08:30", day.plusDays(1))))
+        assertEquals("do 10 dec", nextDay(at("08:30", day.plusDays(3))))
+        assertEquals("do", WatchView.weekday(at("08:30", day.plusDays(3)), zone, nl))
+        assertEquals("notice:event:a:b", MainActivity.event("a:b"))
+        assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:a:b", null))
+    }
 }

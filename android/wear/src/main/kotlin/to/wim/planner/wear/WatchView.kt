@@ -189,6 +189,57 @@ object WatchView {
         return ((now - start).toFloat() / plannedMs).coerceIn(0f, 1f)
     }
 
+    /**
+     * The days Kalender lists at [now]. The phone leaves out what has passed when it sends them, but a watch
+     * out of its reach keeps them: yesterday, and today's ended appointments, go here by the same rule
+     * (Agenda.stillShown: all day, not ended, or holding an open task).
+     */
+    fun days(s: WatchSnapshot?, zone: ZoneId, now: Long): List<Pair<LocalDate, List<WatchItem>>> {
+        if (s == null) return emptyList()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val open = s.tasks.filter { mark(it.statusGroup) != Mark.DONE }.map { it.id }.toSet()
+        return s.days.mapNotNull { d ->
+            val day = runCatching { LocalDate.parse(d.date) }.getOrNull()?.takeIf { it >= today } ?: return@mapNotNull null
+            val items = d.items.filter { it.allDay || it.end > now || it.routine != null || it.taskId in open || it.taskIds.any { id -> id in open } }
+            if (items.isEmpty()) null else day to items
+        }
+    }
+
+    /** Whether [s] was built on the day of [now]: its worked time and entries are then still today's. */
+    fun fromToday(s: WatchSnapshot, zone: ZoneId, now: Long): Boolean =
+        Instant.ofEpochMilli(s.at).atZone(zone).toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+
+    /**
+     * An item's day and time on its own page, as the phone's (Format.daysAndTimes): "za 5 dec 10:00–11:00",
+     * a whole day "za 5 dec", with both days when it ends on another. A date never breaks over two lines.
+     */
+    fun daysAndTimes(item: WatchItem, zone: ZoneId, format: String?, locale: Locale): String {
+        val first = Instant.ofEpochMilli(item.start).atZone(zone).toLocalDate()
+        val last = DayPart.lastDay(item.start, item.end, zone)
+        fun date(d: LocalDate) = dayMedium(d, locale).replace(' ', '\u00a0')
+        val day = date(first)
+        return when {
+            item.allDay -> if (last > first) day + " – " + date(last) else day
+            !item.noEnd && last > first -> day + "\u00a0" + clock(item.start, zone, format) + " – " + date(Instant.ofEpochMilli(item.end).atZone(zone).toLocalDate()) + "\u00a0" + clock(item.end, zone, format)
+            else -> day + " " + range(item.start, item.end, item.noEnd, zone, format)
+        }
+    }
+
+    /** The day of an appointment that is not today's, before its time (the phone's Format.nextWhen): "Morgen", "vr 1 jan"; null today or while it goes on. */
+    fun nextDay(start: Long, now: Long, zone: ZoneId, locale: Locale, tomorrow: String): String? {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val day = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
+        return when {
+            day <= today -> null
+            day == today.plusDays(1) -> tomorrow
+            else -> dayMedium(day, locale)
+        }
+    }
+
+    /** The short weekday of [ms], for the narrow next complication: "wo". */
+    fun weekday(ms: Long, zone: ZoneId, locale: Locale): String =
+        DateTimeFormatter.ofPattern("EEE", locale).format(Instant.ofEpochMilli(ms).atZone(zone)).replace(".", "")
+
     /** What [day] shows of [item] when it runs over several days ([DayPart]); null for all others. */
     fun part(item: WatchItem, day: LocalDate, zone: ZoneId): DayPart? =
         if (item.allDay || item.noEnd || item.routine != null) null else DayPart.of(item.start, item.end, day, zone)
