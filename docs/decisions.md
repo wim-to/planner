@@ -35,13 +35,6 @@
   a title in Week and Maand on a phone.
 - The Day and Month widgets show the icons too, and the Day widget gives a routine its own colour instead of grey.
 
-## 2026-12-30: List widgets show all-day events in two columns, without folding
-
-- Three rules for folding by height followed each other in two days (as far as something comes into view, until the first appointment, a third of the
-  list), and each looked wrong somewhere: on days further down one scrolls anyway, so "+1" there hid something for nothing (Wim). Two beside each other,
-  as in Dag, save half the lines without hiding any. The price is titles cut short in a narrow widget; Wim chose it over a plain list.
-- This replaces what the entries below say about the Planning and Agenda en taken widgets. The Month widget doesn't scroll and still folds.
-
 ## 2026-12-30: Events load ahead of the scrolling, and wait for nothing else
 
 - Items took about three seconds to appear while scrolling the phone's calendar (Wim). Every new month started a whole refresh, and its events
