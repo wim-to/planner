@@ -1786,9 +1786,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
   (every platform) "+N" counts all that is left out, and an event of several days goes on all its days. In the **Planning** and
   **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts) and
-  only as far as that brings more appointments, tasks or routines into view; with none in reach (today's are over, the
-  next too far down) every all-day event keeps its line. The last line has "+N" and opens the day. Days below what is
-  in view don't fold. The Month widget folds them too; the Week widget names them last.
+  only as far as it takes to see the first appointment, task or routine, so a taller widget never folds more than a lower
+  one that shows it (Wim, 2026-12-30); with none in reach (today's are over, the next too far down) every all-day event
+  keeps its line. The last line has "+N" and opens the day. Days below that first one don't fold. The Month widget folds them too; the Week widget names them last.
 - **Beschikbaar has no sign in the calendar** (Wim, 2026-12-29, every platform): an event or time slot shown as free looks
   like any other; only its details say it.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the

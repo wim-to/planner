@@ -133,14 +133,32 @@ class WidgetDataTest {
         // Every line 10 high, a heading 5 above every day but today.
         fun fold(room: Float, days: List<List<AgendaItem>> = listOf(today, next)) =
             WidgetData.foldToFit(days, room, { if (it == 0) 0f else 5f }) { _, _ -> 10f }.map { d -> d.joinToString(" ") { it.title + if (it.more > 0) "+${it.more}" else "" } }
-        assertEquals(listOf("a b c d meeting", "e f call"), fold(85f))
-        assertEquals(listOf("a b c+1 meeting", "e f call"), fold(84f))
-        assertEquals(listOf("a b+2 meeting", "e f call"), fold(65f))
-        assertEquals(listOf("a+3 meeting", "e+1 call"), fold(45f))
+        assertEquals(listOf("a b c d meeting", "e f call"), fold(50f))
+        assertEquals(listOf("a b c+1 meeting", "e f call"), fold(49f))
+        assertEquals(listOf("a b+2 meeting", "e f call"), fold(39f))
+        assertEquals(listOf("a+3 meeting", "e f call"), fold(29f))
         // Never less than one, and a day below what is in view keeps all its lines.
         assertEquals(listOf("a+3 meeting", "e f call", "a b c d meeting"), fold(20f, listOf(today, next, today)))
-        // A day that comes into view after the first two folds on its own.
-        assertEquals(listOf("e f call", "e f call", "a b+2 meeting"), fold(100f, listOf(next, next, today)))
+        // Only the first of what isn't all day counts: a later day never folds for its own.
+        assertEquals(listOf("e f call", "e f call", "a b c d meeting"), fold(100f, listOf(next, next, today)))
+    }
+
+    @Test
+    fun `a taller widget never folds more than a lower one (Wim, 2026-12-30)`() {
+        fun whole(id: String) = item(id, "00:00", "23:59").copy(allDay = true, event = CalEvent("c", id, id, start = 0, end = 1, allDay = true))
+        val today = listOf(whole("a"), whole("b"), whole("c")) + (9..14).map { item("m$it", "%02d:00".format(it), "%02d:30".format(it)) }
+        val next = listOf(whole("d"), whole("e"), item("call", "09:00", "10:00"))
+        fun folded(room: Int, days: List<List<AgendaItem>>) =
+            WidgetData.foldToFit(days, room.toFloat(), { if (it == 0) 0f else 15f }) { _, a -> if (a.allDayEvent) 26f else 44f }.sumOf { d -> d.sumOf { it.more } }
+        // From the lowest widget that can show the first appointment (one all-day line and the appointment) up.
+        val today70 = (70..600).map { folded(it, listOf(today, next)) }
+        assertEquals(2, today70.first())
+        assertEquals(today70.sortedDescending(), today70)
+        assertTrue((122..600).all { folded(it, listOf(today, next)) == 0 })
+        // The same with only all-day events today.
+        val later = (111..600).map { folded(it, listOf(today.take(3), next)) }
+        assertEquals(3, later.first())
+        assertEquals(later.sortedDescending(), later)
     }
 
     @Test

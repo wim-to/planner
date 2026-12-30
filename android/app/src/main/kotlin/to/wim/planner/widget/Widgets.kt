@@ -556,7 +556,8 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
             Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
             Spacer(GlanceModifier.width(8.dp))
             Column(GlanceModifier.defaultWeight()) {
-                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // The list's scrollbar lies over the end of the row: "+2" and a time keep clear of it.
+                Row(GlanceModifier.fillMaxWidth().padding(end = if (a.more > 0 || !a.allDay) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                     KindMark(a)
                     Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                     if (!a.allDay) Text(Format.range(ctx.resources, a, day), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 1)
@@ -650,9 +651,12 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
 /** The space above a list of days: the frame's padding, the title row and the gap under it, in dp. */
 private const val LIST_TOP = 2 * 12f + 48f + 6f
 
+/** The height of a line of text for its size: a text view keeps space above and under the letters (measured on a phone). */
+private const val TEXT_LINE = 1.45f
+
 /** About how high an [AgendaLine] is, in dp, with the phone's font size [scale]: enough to tell how much is in view. */
 private fun lineHeight(a: AgendaItem, day: LocalDate, now: Long, scale: Float): Float {
-    fun text(sp: Float) = sp * 1.2f * scale
+    fun text(sp: Float) = sp * TEXT_LINE * scale
     val inner = a.tasks.size * WidgetClock.line(17f, 12f, scale)
     return when (WidgetLine.of(a, day, zone)) {
         WidgetLine.Kind.TASK -> maxOf(24f, text(13f))
@@ -672,7 +676,7 @@ private fun DayList(all: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDa
     val scale = ctx.resources.configuration.fontScale
     val days = WidgetData.foldToFit(
         all.map { it.second }, LocalSize.current.height.value - LIST_TOP,
-        head = { i -> if (all[i].first == today) 0f else 12f + 12f * 1.2f * scale },
+        head = { i -> if (all[i].first == today) 0f else 12f + 12f * TEXT_LINE * scale },
         height = { i, a -> lineHeight(a, all[i].first, now, scale) },
     ).mapIndexed { i, items -> all[i].first to items }
     LazyColumn(modifier) {

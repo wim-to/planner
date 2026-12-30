@@ -1,5 +1,12 @@
 # Technical decisions
 
+## 2026-12-30: List widgets fold all-day events for the first appointment only
+
+- Planning and Agenda en taken folded whenever that brought one more line into view. At some heights that was one appointment
+  at the very bottom, so a tall widget showed "+1" while a lower one showed every all-day event. Now they stop folding once the first
+  appointment, task or routine shows: the rest is a scroll away, and more room never means more folding.
+- The estimated line height follows what a phone really draws (1.45 times the text size, was 1.2), so that first appointment isn't cut off.
+
 ## 2026-12-29: What isn't loaded is never shown as empty or counted
 
 Found in the second audit round of the evening.
