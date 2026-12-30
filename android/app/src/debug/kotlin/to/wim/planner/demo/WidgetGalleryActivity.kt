@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -154,7 +155,8 @@ class WidgetGalleryActivity : Activity() {
 
     /** Waits until the next frame with [view] in it is on its way to the screen. */
     private suspend fun frame(view: View) = suspendCancellableCoroutine { c ->
-        view.viewTreeObserver.registerFrameCommitCallback { if (c.isActive) c.resume(Unit) }
+        val done = Runnable { if (c.isActive) c.resume(Unit) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) view.viewTreeObserver.registerFrameCommitCallback(done) else view.postOnAnimation(done)
         view.invalidate()
     }
 
