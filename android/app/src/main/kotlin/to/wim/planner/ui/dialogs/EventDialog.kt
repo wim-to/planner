@@ -701,7 +701,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormDivider()
             SlotTasks(slotTasks, slotDone, model = model, slot = existing, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
-            SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
                 // An event stays in its calendar.

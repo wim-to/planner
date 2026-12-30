@@ -1,6 +1,7 @@
 package to.wim.planner.ui.routines
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -21,8 +23,12 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Favorite
@@ -55,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +76,7 @@ import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Supply
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.AddRow
-import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.DateText
@@ -453,13 +460,13 @@ private fun toHhmm(minute: Int) = "%02d:%02d".format(java.util.Locale.ROOT, minu
 private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onChange: (Routine) -> Unit) {
     SectionTitle(stringResource(R.string.routine_repeat_title))
     TileGroup {
-        ChoiceRow(
-            title = stringResource(R.string.routine_repeat_label),
+        ChoiceField(
+            label = stringResource(R.string.routine_repeat_label),
             value = repeatName(r.repeat),
             options = Routines.REPEATS,
             optionLabel = { repeatName(it) },
             onChoose = { v -> onChange(Routines.withRepeat(r, v)) },
-            selected = r.repeat,
+            icon = Icons.Outlined.Repeat,
         )
         when (r.repeat) {
             "days" -> Tile {
@@ -515,15 +522,14 @@ private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onCh
             SwitchRow(stringResource(R.string.routine_always), r.always, { onChange(r.copy(always = it)) }, subtitle = stringResource(R.string.routine_always_hint))
         }
         // How long a moment lasts when it is planned; empty: its category's.
-        Tile {
-            OutlinedTextField(
+        FormRow(Icons.Outlined.Timer) {
+            NamedField(
+                stringResource(R.string.routine_default_duration),
                 r.minutes?.toString().orEmpty(),
                 { v -> onChange(r.copy(minutes = v.filter(Char::isDigit).take(4).toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440))) },
-                label = { Text(stringResource(R.string.routine_default_duration)) },
-                placeholder = { Text(minutesHint.toString()) },
-                singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                Modifier.weight(1f),
+                placeholder = minutesHint.toString(),
+                keyboardType = KeyboardType.Number,
             )
         }
     }
@@ -563,23 +569,15 @@ private fun SupplyFields(r: Routine, onChange: (Routine) -> Unit) {
     TileGroup {
         SwitchRow(stringResource(R.string.routine_supply_on), s != null, { on -> onChange(r.copy(supply = if (on) Supply(stock = Double.NaN) else null)) })
         if (s != null) {
-            Tile {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DecimalField(requiredLabel(stringResource(R.string.routine_stock)), s.stock.takeIf { it.isFinite() }, { set(s.copy(stock = it ?: Double.NaN)) }, Modifier.weight(1f))
-                    OutlinedTextField(
-                        s.unit,
-                        { set(s.copy(unit = it.take(40))) },
-                        label = { Text(stringResource(R.string.routine_unit)) },
-                        placeholder = { Text(stringResource(R.string.routine_unit_hint)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DecimalField(stringResource(R.string.routine_per_use), s.per, { set(s.copy(per = it ?: 1.0)) }, Modifier.weight(1f))
-                    DecimalField(stringResource(R.string.routine_pack), s.pack, { set(s.copy(pack = it)) }, Modifier.weight(1f))
-                }
+            FormRow(Icons.Outlined.Inventory2) {
+                DecimalField(requiredLabel(stringResource(R.string.routine_stock)), s.stock.takeIf { it.isFinite() }, { set(s.copy(stock = it ?: Double.NaN)) }, Modifier.weight(1f))
+                Spacer(Modifier.width(16.dp))
+                NamedField(stringResource(R.string.routine_unit), s.unit, { set(s.copy(unit = it.take(40))) }, Modifier.weight(1f), placeholder = stringResource(R.string.routine_unit_hint))
+            }
+            FormRow(null) {
+                DecimalField(stringResource(R.string.routine_per_use), s.per, { set(s.copy(per = it ?: 1.0)) }, Modifier.weight(1f))
+                Spacer(Modifier.width(16.dp))
+                DecimalField(stringResource(R.string.routine_pack), s.pack, { set(s.copy(pack = it)) }, Modifier.weight(1f))
             }
             val warn = when {
                 s.warnLeft != null -> "left"
@@ -595,7 +593,7 @@ private fun SupplyFields(r: Routine, onChange: (Routine) -> Unit) {
                 selected = warn,
             )
             when (warn) {
-                "left" -> Tile { DecimalField(stringResource(R.string.routine_warn_left_n), s.warnLeft, { set(s.copy(warnLeft = it ?: 0.0)) }, Modifier.fillMaxWidth()) }
+                "left" -> FormRow(null) { DecimalField(stringResource(R.string.routine_warn_left_n), s.warnLeft, { set(s.copy(warnLeft = it ?: 0.0)) }, Modifier.weight(1f)) }
                 "days" -> Stepper(stringResource(R.string.routine_warn_days_n), s.warnDays ?: 7, 0..365) { set(s.copy(warnDays = it)) }
             }
         }
@@ -606,17 +604,27 @@ private fun SupplyFields(r: Routine, onChange: (Routine) -> Unit) {
 @Composable
 private fun DecimalField(label: String, value: Double?, onChange: (Double?) -> Unit, modifier: Modifier = Modifier) {
     var text by remember { mutableStateOf(value?.let { Routines.formatStock(it, java.util.Locale.ROOT).replace(",", "") } ?: "") }
-    OutlinedTextField(
+    NamedField(
+        label,
         text,
         { t ->
             text = t.filter { it.isDigit() || it == ',' || it == '.' }.take(10)
             onChange(text.replace(',', '.').toDoubleOrNull())
         },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
-        modifier = modifier,
+        modifier,
+        keyboardType = KeyboardType.Decimal,
     )
+}
+
+/** A text or number in a form's row: its name small above it, without a box (docs/ui-rules.md, "Android forms are flat rows"). */
+@Composable
+private fun NamedField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", keyboardType: KeyboardType = KeyboardType.Text) {
+    val name = MaterialTheme.typography.bodySmall
+    val above = with(LocalDensity.current) { name.lineHeight.toDp() } + 6.dp
+    Box(modifier) {
+        Text(label, Modifier.padding(top = 6.dp).clearAndSetSemantics {}, style = name, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        PlainField(value, onChange, placeholder, Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = keyboardType), label = label, inset = PaddingValues(top = above, bottom = 10.dp))
+    }
 }
 
 /** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. As the PC's SupplyCard. */
@@ -854,13 +862,13 @@ private fun SourceRow(vm: PlannerViewModel, r: Routine, onChange: (Routine) -> U
     if (sources.size < 2) return
     val chosen = sources.firstOrNull { it.source.key == r.source && it.project.id == r.projectId } ?: sources.first()
     val several = sources.groupBy { it.project.id }.filterValues { it.size > 1 }.keys
-    ChoiceRow(
-        title = stringResource(R.string.field_project),
+    ChoiceField(
+        label = stringResource(R.string.field_project),
         value = chosen.project.name,
         options = sources,
         optionLabel = { if (it.project.id in several) "${it.project.name} \u00b7 ${it.source.dbTitle}" else it.project.name },
         onChoose = { onChange(r.copy(source = it.source.key, projectId = it.project.id)) },
-        selected = chosen,
+        icon = Icons.Outlined.Folder,
     )
 }
 
@@ -875,14 +883,13 @@ private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) 
     var typing by remember { mutableStateOf(false) }
     val none = stringResource(R.string.routine_no_category)
     val newLabel = stringResource(R.string.routine_new_category)
-    ChoiceRow(
-        title = stringResource(R.string.routine_category),
+    ChoiceField(
+        label = stringResource(R.string.routine_category),
         value = value.ifEmpty { none },
         options = listOf("") + cats + NEW_CATEGORY,
         optionLabel = { when (it) { "" -> none; NEW_CATEGORY -> newLabel; else -> it } },
         onChoose = { if (it == NEW_CATEGORY) typing = true else onChange(it) },
         icon = Icons.AutoMirrored.Outlined.Label,
-        selected = value,
     )
     if (typing) {
         var text by remember { mutableStateOf("") }

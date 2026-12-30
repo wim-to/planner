@@ -1191,6 +1191,8 @@ fun PlainField(
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
     keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
     label: String = placeholder,
+    /** The room around the text, part of what can be tapped. */
+    inset: PaddingValues = PaddingValues(vertical = 16.dp),
 ) {
     val color = MaterialTheme.colorScheme.onSurface
     androidx.compose.foundation.text.BasicTextField(
@@ -1205,7 +1207,7 @@ fun PlainField(
         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier.semantics { contentDescription = label },
         decorationBox = { inner ->
-            Box(Modifier.padding(vertical = 16.dp)) {
+            Box(Modifier.padding(inset)) {
                 if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 inner()
             }

@@ -22,13 +22,16 @@ N=0
 mkdir -p "$OUT"
 : > "$OUT/missing.txt"
 
-# The words of the app's language that this tour taps: Dutch, or German for the longest texts.
+# The app's word for a Dutch one that this tour taps, from the app's own texts (German has the longest).
 word() {
   if [ "$LANG_APP" = nl ]; then echo "$1"; return; fi
-  case $1 in
-    Kalender) echo Kalender ;; Taken) echo Aufgaben ;; Routines) echo Routinen ;; Tijd) echo Zeit ;;
-    Nieuw) echo Neu ;; Zoeken) echo Suchen ;; Instellingen) echo Einstellungen ;; *) echo "$1" ;;
-  esac
+  python3 - "$1" "$LANG_APP" <<'PY'
+import sys, xml.etree.ElementTree as ET
+texts = lambda lang: {e.get("name"): (e.text or "").replace("\\", "").strip('"')
+                      for e in ET.parse(f"android/app/src/main/res/values-{lang}/strings.xml").iter("string")}
+word, other = sys.argv[1], texts(sys.argv[2])
+print(next((other[name] for name, text in texts("nl").items() if text == word and name in other), word))
+PY
 }
 
 dump() {
@@ -66,6 +69,7 @@ demo_start() {
   adb shell am force-stop $PKG
   adb shell "run-as $PKG sh -c 'mkdir -p files && rm -f files/demo.seeded && printf \"$1theme=$THEME\nlang=$LANG_APP\n\" > files/demo'"
   adb shell am start -W -n $ACT > /dev/null
+  turn
   sleep 7
 }
 
@@ -79,7 +83,9 @@ case $LOOK in
   tablet-portrait) W=1600; H=2560; adb shell wm size 1600x2560; adb shell wm density 320 ;;
 esac
 adb shell settings put system accelerometer_rotation 0
-[ $W -gt $H ] && adb shell settings put system user_rotation 1
+# Turned by the window manager: the setting alone was written and then put back while the phone started.
+turn() { [ $W -gt $H ] && adb shell cmd window user-rotation lock 1 > /dev/null; }
+turn
 
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put system screen_off_timeout 1800000
@@ -120,12 +126,12 @@ demo_start "view=schedule\n"
 for item in Stand-up "Klant Delta" "Lunch met Sarah" "Verjaardag Lies"; do
   tap "$item" --contains && { shot "event-$item"; scroll "event-$item" 1; back; }
 done
-if tap Sleepgreep || tap Ziehgriff; then shot sheet; fi
+if tap "$(word Sleepgreep)"; then shot sheet; fi
 for kind in Afspraak Projecttijd Taak Routine Timer; do
   demo_start "view=day\n"
   tap "$(word Nieuw)" || continue
   [ $kind = Afspraak ] && shot new
-  tap "$kind" --last && { shot "new-$kind"; scroll "new-$kind" 1; }
+  tap "$(word $kind)" --last && { shot "new-$kind"; scroll "new-$kind" 1; }
 done
 demo_start "view=day\n"
 tap "$(word Zoeken)" && { shot search; adb shell input text over; sleep 2; shot search-results; }
@@ -135,17 +141,17 @@ demo_start "view=day\n"
 tap "$(word Instellingen)"
 shot settings
 for page in "Agenda’s" Projecten Accounts AI-assistenten Meldingen Weergave Back-up; do
-  tap "$page" --last || continue
+  tap "$(word "$page")" --last || continue
   shot "settings-$page"
   scroll "settings-$page" 1 75
   if [ "$page" = "Agenda’s" ] && tap Wim; then shot settings-calendar; scroll settings-calendar 1 75; back; fi
   if [ "$page" = Meldingen ]; then
-    for part in Afspraken Taken Routines Timer; do tap "$part" --last && { shot "settings-notify-$part"; back; }; done
+    for part in "Afspraken en projecttijd" Taken Routines "Lang lopende timer"; do tap "$(word "$part")" --last && { shot "settings-notify-$part"; back; }; done
   fi
   if [ "$page" = Projecten ] && tap "Klant Delta" --last; then
     shot settings-project
     for part in Projecttijd Takenbronnen Routines Tijdregistratie Vergaderverslagen; do
-      tap "$part" --last && { shot "settings-project-$part"; scroll "settings-project-$part" 1 75; back; }
+      tap "$(word "$part")" --last && { shot "settings-project-$part"; scroll "settings-project-$part" 1 75; back; }
     done
     back
   fi
@@ -159,7 +165,7 @@ for place in Taken Routines Tijd; do tap "$(word $place)" --last && shot "empty-
 adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 demo_start "view=week\nonboarding=new\n"
 shot start-new
-for step in 1 2 3; do { tap Volgende || tap Weiter; } && shot "start-new-$step"; done
+for step in 1 2; do tap "$(word Volgende)" && shot "start-new-$step"; done
 
 rm -f "$OUT/ui.xml"
 # Half the size is enough to judge a screen and keeps the branch small.

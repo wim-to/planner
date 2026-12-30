@@ -172,6 +172,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -1979,29 +1980,30 @@ private fun SyncButton(refreshing: Boolean, offline: Boolean, waiting: Int, upda
             else -> R.string.action_refresh
         },
     )
-    IconTooltip(label) {
+    val waits = waiting > 0 && look != SyncLook.BUSY && look != SyncLook.REFRESH
+    val count = if (waiting > 99) "99+" else waiting.toString()
+    IconTooltip(label) { Box {
         IconButton(
             onClick = { if (look == SyncLook.REFRESH) onRefresh() else details = true },
+            modifier = Modifier.semantics { if (waits) stateDescription = count },
             enabled = look != SyncLook.BUSY, shapes = IconButtonDefaults.shapes(),
         ) {
             when (look) {
                 SyncLook.BUSY -> LoadingIndicator(Modifier.size(40.dp).semantics { contentDescription = label })
                 SyncLook.REFRESH -> Icon(Icons.Rounded.Refresh, label)
-                else -> BadgedBox(
-                    badge = {
-                        if (waiting > 0) Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                            Text(if (waiting > 99) "99+" else waiting.toString())
-                        }
-                    },
-                ) {
-                    Icon(
-                        Icons.Rounded.CloudOff, label, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        tint = if (look == SyncLook.FAILED) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                    )
-                }
+                else -> Icon(
+                    Icons.Rounded.CloudOff, label, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    tint = if (look == SyncLook.FAILED) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                )
             }
         }
-    }
+        // Over the button, not in it: the button's round shape cuts off two digits in large text.
+        if (waits) Badge(
+            Modifier.align(Alignment.TopStart).offset(x = 25.dp, y = 6.dp).clearAndSetSemantics {},
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) { Text(count) }
+    } }
     // Everything is fine again: nothing left to tell.
     LaunchedEffect(look) { if (look == SyncLook.REFRESH) details = false }
     if (details && look != SyncLook.REFRESH && look != SyncLook.BUSY) SyncDialog(label, look, offline, waiting, updatedAt, errors, onSignIn, { details = false }, onRefresh)
