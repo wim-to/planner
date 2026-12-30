@@ -2175,7 +2175,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      that day. An event shows its time with its place or "Videogesprek", and the tasks in a slot or
      meeting a line each under it; the event going on now sits in a tonal block marked "Nu" (no
      countdown that goes stale). One list that scrolls at every width (Wim, 2026-12-14: no two
-     columns).
+     columns). Android drops a widget that is too heavy, so a very full list (some 40 rows) stops there
+     with "+N more", which opens the app; so do Agenda en taken, Taken and Routines (2026-12-30).
   2. **Agenda en taken**: the same coming days and the open tasks that are overdue or due today,
      with a count and the play button. Narrower than 260dp one list that scrolls, the tasks under
      the days; from 260dp agenda left and tasks right, each column scrolling on its own (Wim,

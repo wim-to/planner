@@ -4745,3 +4745,16 @@ in `docs/planner-spec.md` ("All-day events", "Icons", "Week row", "A status per 
   proportion: an hour in true proportion to a workday would be unreadable or fill the screen.
 - **One refresh animation at a time** (phone): both the button in the bar and the list's pull indicator moved on every refresh, also on a
   background load of the routines. Now the list only shows a pull, the button the rest.
+
+## 2026-12-30: A widget's list stops before it gets too heavy
+
+Wim: the Planning widget keeps disappearing regularly, also after the redraw at unlock (2026-12-20). Android hands a widget
+to the home screen in one message, with every row of its list in it, once for each size the launcher keeps (two on a phone).
+A message over about half a megabyte is dropped, and Android then also stops sending that home screen the updates of its widgets until it
+starts listening again. A row weighs 3 to 5 KB, so some 60 rows in two weeks were enough. On the emulator, 5 extra
+appointments a day gave 802 KB and Android's log said "Widget host dead"; 12 a day could not be sent at all.
+
+`WidgetBudget` now stops the lists of Planning, Agenda en taken, Taken and Routines at 400 KB over all sizes, with "+N more" as
+the last line, which opens the app. Agenda en taken gives its tasks at most half. The redraw at unlock stays: it costs next
+to nothing and covers a list dropped by the home screen itself. Whether this was all of what Wim saw is only known
+from their phone. Rejected: fewer days for everyone (a quiet two weeks fits whole) and loading rows from a service (it wakes the app on scroll).

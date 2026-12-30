@@ -46,6 +46,8 @@ class DemoSeed(
     private val yearEnd: LocalDate = defaultYearEnd(today),
     /** No events, tasks or time entries: the empty states. */
     private val empty: Boolean = false,
+    /** This many more appointments on each of the coming two weeks' days. */
+    private val busy: Int = 0,
 ) {
     private fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
 
@@ -145,7 +147,7 @@ class DemoSeed(
             updatedAt = now,
         )
         if (empty) return base
-        return base.copy(events = todayEvents() + workdays() + yearEndWeek() + busyWeek(), tasks = tasks(), entries = entries(), recent = recent())
+        return base.copy(events = todayEvents() + workdays() + yearEndWeek() + busyWeek() + fullDays(), tasks = tasks(), entries = entries(), recent = recent())
     }
 
     private fun ev(id: String, title: String, d: LocalDate, h: Int, m: Int, h2: Int, m2: Int, cal: String = ME, desc: String = "", guests: Boolean = false, loc: String = "") =
@@ -192,6 +194,15 @@ class DemoSeed(
             d = d.plusDays(1)
         }
         return out
+    }
+
+    /** [busy] appointments a day for two weeks, from the evening back, so today's are still to come. */
+    private fun fullDays(): List<CalEvent> = (0L until 14L).flatMap { d ->
+        (0 until busy).map { i ->
+            val start = 23 * 60 + 40 - i * 15
+            val day = today.plusDays(d)
+            ev("full-$d-$i", "Druk $d.$i", day, start / 60, start % 60, (start + 15) / 60, (start + 15) % 60, loc = "Stationsstraat 12, Gent")
+        }
     }
 
     /** The holidays around 28 December: several all-day items on every day of that week. */
