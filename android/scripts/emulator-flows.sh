@@ -322,7 +322,7 @@ if [ "$PART" = gallery ]; then
   gallery large
   adb shell settings put system font_scale 1.0
   sleep 3
-  gallery idle --ez idle true
+  gallery idle --ez idle true --ez repeat true
   demo_start "view=week\ntheme=light\nlang=nl\nbusy=12\n"
   gallery busy
   # Last, as the demo's routines queue changes at every fresh start, which the app then calls offline.
@@ -330,6 +330,14 @@ if [ "$PART" = gallery ]; then
   gallery empty
   adb shell am start -n $ACT > /dev/null
   sleep 3
+  # Every picture there is not enough: a widget can also come out empty now and then.
+  adb logcat -d > "$OUT/gallery.txt"
+  if grep -q "Gallery: .* times, 0 empty" "$OUT/gallery.txt" && ! grep -q "E Planner *: Gallery:" "$OUT/gallery.txt"; then
+    result OK errors "no widget came out empty or was late"
+  else
+    result FAIL errors "$(grep "Gallery:\|came out empty\|came back" "$OUT/gallery.txt" | grep -v " 0 empty" | tail -3 | tr '\n\t' '  ')"
+  fi
+  rm -f "$OUT/gallery.txt"
   finish
 fi
 

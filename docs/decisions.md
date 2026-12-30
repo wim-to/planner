@@ -14,6 +14,9 @@
 - A short item in Dag is as high as its title where nothing follows at once, so 15 minutes has a name too.
 - Emulator run `gallery` pictures every widget in many sizes without a launcher (`WidgetGalleryActivity`, debug builds only). It showed
   that removing any widget crashed Planner in the background.
+- The app makes a widget's picture on one thread at a time. After a change it did so on several, where Glance can copy the picture while it
+  is still being filled: 6 of about 530 pictures on the emulator were empty. That empty widget stayed on the home screen until the next
+  change, which may be part of "the Planning widget keeps disappearing" next to its weight (see "A widget's list stops before it gets too heavy").
 
 ## 2026-12-30: The watch after the new calendar
 

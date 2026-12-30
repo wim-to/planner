@@ -89,6 +89,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 With "only" set to `gallery`, the job does one thing instead: it pictures every widget in the sizes people give
 them (`WidgetGalleryActivity`, debug builds only, which holds the widgets itself, without a launcher), in light, dark,
 large text, without a running timer, without data and with twelve more appointments a day. The pictures are `shots/<run>-<widget>-<width>x<height>.png`, sizes in dp.
+The run without a timer also makes each widget 10 times as the app does and fails when one comes out empty.
 
 The same workflow has a second job, **Wear OS emulator** (`scripts/wear-flows.sh`, a large round
 watch on Wear OS 6.1): the watch app gets made-up data as if the phone had sent it (the debug-only

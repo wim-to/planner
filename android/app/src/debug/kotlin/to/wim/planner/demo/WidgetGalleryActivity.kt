@@ -61,7 +61,8 @@ import kotlin.coroutines.resume
  *     adb shell appwidget grantbind --package <package> --user 0
  *     adb shell am start -n <package>/to.wim.planner.demo.WidgetGalleryActivity --es name light [--ez idle true]
  *
- * [NAME] goes before each picture's name; [IDLE] stops the running timer first; the file
+ * [NAME] goes before each picture's name; [IDLE] stops the running timer first; [REPEAT] also makes
+ * each widget [REPEATS] times and logs an error when one comes out empty; the file
  * `<name>.done` says that all are there.
  */
 class WidgetGalleryActivity : Activity() {
@@ -129,13 +130,32 @@ class WidgetGalleryActivity : Activity() {
         val drawn = withTimeoutOrNull(DRAWN_MS) { while (starting(view)) delay(100) }
         checkNotNull(drawn) { "not drawn" }
         delay(SETTLE_MS)
+        // A heavy widget can take longer than that to reach the screen on a slow emulator.
+        checkNotNull(withTimeoutOrNull(DRAWN_MS) { repeat(2) { frame(view) } }) { "not on the screen" }
+        check(!starting(view)) { "the start layout came back" }
         val edge = margin / 2
         val area = Rect(view.left - edge, view.top - edge, view.right + edge, view.bottom + edge)
         val bitmap = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
         val copied = suspendCancellableCoroutine { c -> PixelCopy.request(window, area, bitmap, { c.resume(it) }, Handler(Looper.getMainLooper())) }
         check(copied == PixelCopy.SUCCESS) { "no picture: $copied" }
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (intent.getBooleanExtra(REPEAT, false)) repeated(w, id, options)
         host.deleteAppWidgetId(id)
+    }
+
+    /** Makes the widget's picture many times as the app does; one that comes out empty is an error in the log. */
+    private suspend fun repeated(w: Shown, id: Int, options: Bundle) = withContext(Dispatchers.Default) {
+        val glanceId = GlanceAppWidgetManager(this@WidgetGalleryActivity).getGlanceIdBy(id)
+        val weights = List(REPEATS) { Widgets.weight(Widgets.compose(this@WidgetGalleryActivity, w.widget(), glanceId, options)) }
+        val empty = weights.count { it < EMPTY_BYTES }
+        Log.d("Planner", "Gallery: ${w.name} made $REPEATS times, $empty empty")
+        check(empty == 0) { "$empty of $REPEATS came out empty" }
+    }
+
+    /** Waits until the next frame with [view] in it is on its way to the screen. */
+    private suspend fun frame(view: View) = suspendCancellableCoroutine { c ->
+        view.viewTreeObserver.registerFrameCommitCallback { if (c.isActive) c.resume(Unit) }
+        view.invalidate()
     }
 
     /** Whether [view] still shows Glance's start layout, a spinner. */
@@ -145,6 +165,11 @@ class WidgetGalleryActivity : Activity() {
     private companion object {
         const val NAME = "name"
         const val IDLE = "idle"
+        const val REPEAT = "repeat"
+        const val REPEATS = 10
+
+        /** The lightest real widget (Nu) weighs about 4 KB, one without anything in it 2 KB. */
+        const val EMPTY_BYTES = 3_000
         const val HOST = 4711
         const val MARGIN = 16
         const val TOP = 64

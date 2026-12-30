@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Parcel
 import android.os.SystemClock
 import android.util.Log
@@ -162,14 +163,11 @@ object Widgets {
     }
 
     /** Draws one placed widget now; Glance's own (postponable) update only if that fails. */
-    @OptIn(ExperimentalGlanceApi::class)
     suspend fun draw(ctx: Context, widget: GlanceAppWidget, glanceId: GlanceId) {
         val drawn = runCatching {
             val id = GlanceAppWidgetManager(ctx).getAppWidgetId(glanceId)
             val manager = AppWidgetManager.getInstance(ctx)
-            withTimeoutOrNull(DRAW_TIMEOUT_MS) {
-                widget.runComposition(ctx, glanceId, manager.getAppWidgetOptions(id)).first()
-            }?.let {
+            withTimeoutOrNull(DRAW_TIMEOUT_MS) { compose(ctx, widget, glanceId, manager.getAppWidgetOptions(id)) }?.let {
                 if (BuildConfig.DEBUG) Log.d("Planner", "Widget $id (${widget.javaClass.simpleName}): ${weight(it) / 1024} KB")
                 manager.updateAppWidget(id, it)
             }
@@ -177,8 +175,19 @@ object Widgets {
         if (drawn == null) runCatching { widget.update(ctx, glanceId) }
     }
 
+    /**
+     * The first picture of [widget], made on one thread at a time ([drawing]). Glance copies the picture
+     * while it can still be filling it on another thread: on [Dispatchers.Default] itself about one in
+     * ninety came out empty, and that empty widget stayed on the home screen until the next change.
+     */
+    @OptIn(ExperimentalGlanceApi::class)
+    internal suspend fun compose(ctx: Context, widget: GlanceAppWidget, id: GlanceId, options: Bundle): RemoteViews =
+        withContext(drawing) { widget.runComposition(ctx, id, options).first() }
+
+    private val drawing = Dispatchers.Default.limitedParallelism(1)
+
     /** What [views] weighs on its way to the launcher, in bytes (the emulator tests read it in the log). */
-    private fun weight(views: RemoteViews): Int {
+    internal fun weight(views: RemoteViews): Int {
         val parcel = Parcel.obtain()
         return try {
             views.writeToParcel(parcel, 0)

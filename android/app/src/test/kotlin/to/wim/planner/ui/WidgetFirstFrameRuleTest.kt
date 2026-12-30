@@ -39,6 +39,14 @@ class WidgetFirstFrameRuleTest {
     }
 
     @Test
+    fun `a widget is made on one thread at a time`() {
+        // On several threads Glance now and then hands over an empty widget (2026-12-30).
+        assertEquals("runComposition is called outside Widgets.compose", 1, Regex("""\.runComposition\(""").findAll(widgets).count())
+        assertTrue(widgets.contains("withContext(drawing) { widget.runComposition("))
+        assertTrue(widgets.contains("val drawing = Dispatchers.Default.limitedParallelism(1)"))
+    }
+
+    @Test
     fun `a layout that gets rows added is emptied first`() {
         // Android applies a widget's next version to the views that are there: the rows of before stay otherwise.
         val filled = Regex("""\.addView\((R\.id\.\w+)""").findAll(widgets).map { it.groupValues[1] }.toSet()
