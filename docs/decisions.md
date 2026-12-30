@@ -1,5 +1,18 @@
 # Technical decisions
 
+## 2026-12-30: The widgets follow the new calendar
+
+- Found in a review of all nine widgets (Wim). Dag, Week and Maand draw a planned task or routine as an outline and an appointment or time
+  slot filled, as the app has done since 2026-12-18; the widgets drew them alike.
+- Maand and Nu's "Volgende" show planned routines as routines, as the app's Maand does. Before, the routine's calendar event showed there
+  as an ordinary appointment. Both get the Categorieën choice.
+- Maand shows titles where two or more fit under a day's number, as many as fit, and ends with "+N". Before, at most three, and what
+  didn't fit was left out without a sign.
+- Nu and Tijd show a running Toggl timer, with its stop. They said "Geen timer actief" while one ran. A Toggl timer still has no notification.
+- A bar of the week in Tijd opens Tijd: the calendar it opened no longer shows tracked time.
+- Emulator run `widgets` pictures every widget in many sizes without a launcher (`WidgetGalleryActivity`, debug builds only). It showed
+  that removing any widget crashed Planner in the background.
+
 ## 2026-12-30: Events load ahead of the scrolling, and wait for nothing else
 
 - Items took about three seconds to appear while scrolling the phone's calendar (Wim). Every new month started a whole refresh, and its events

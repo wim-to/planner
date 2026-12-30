@@ -1,6 +1,7 @@
 package to.wim.planner.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -29,5 +30,11 @@ class WidgetFirstFrameRuleTest {
         val reads = Regex("""val start = deviceNow\(app\)""").findAll(widgets).count()
         assertTrue("No widget reads this phone's values; the rule looks at the wrong file", collects > 0)
         assertEquals("Each widget that follows device values reads them first with deviceNow(app)", collects, reads)
+    }
+
+    @Test
+    fun `a widget receiver leaves goAsync to Glance`() {
+        // Glance's onDeleted takes it first: a second one is null, and finishing that crashed Planner (2026-12-30).
+        assertFalse("Widgets.kt calls goAsync()", Regex("""=\s*goAsync\(\)""").containsMatchIn(widgets))
     }
 }

@@ -86,6 +86,10 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   dark (`gallery-*`), and the launcher shortcuts as Android lists them (`shortcuts.txt`);
 - no crash or freeze in the log, and the app still running at the end.
 
+With "only" set to `widgets`, the job does one thing instead: it pictures every widget in the sizes people give
+them (`WidgetGalleryActivity`, debug builds only, which holds the widgets itself, without a launcher), in light, dark,
+large text, without a running timer and without data. The pictures are `shots/<run>-<widget>-<width>x<height>.png`, sizes in dp.
+
 The same workflow has a second job, **Wear OS emulator** (`scripts/wear-flows.sh`, a large round
 watch on Wear OS 6.1): the watch app gets made-up data as if the phone had sent it (the debug-only
 `WatchDemoActivity`; also idle, empty and signed out) and every screen and tile is pictured, with a crash
