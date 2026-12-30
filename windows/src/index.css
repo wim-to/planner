@@ -1007,7 +1007,8 @@ select.input {
     }
     .day-head button {
         flex-direction: column;
-        gap: 0;
+        /* Today's circle is 3px higher than the other days' number: it stays off the name. */
+        gap: 3px;
     }
 }
 .allday {

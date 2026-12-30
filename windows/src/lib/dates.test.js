@@ -61,14 +61,14 @@ test('helpers: clock, addDays over DST', () => {
 
 test('periodTitle names the shown period', () => {
   const anchor = new Date(2026, 10, 25);
-  assert.match(periodTitle('month', anchor, viewRange('month', anchor).days, 'nl-BE'), /november 2026/);
+  assert.match(periodTitle('month', anchor, viewRange('month', anchor).days, 'nl-BE'), /^November 2026$/);
   const week = viewRange('week', anchor, 1).days;
   assert.match(periodTitle('week', anchor, week, 'en-GB'), /^23 – 29 Nov 2026$/);
   const across = viewRange('week', new Date(2026, 11, 31), 1).days;
   assert.match(periodTitle('week', new Date(2026, 11, 31), across, 'en-GB'), /^28 Dec – 3 Jan 2027$/);
   assert.match(periodTitle('day', anchor, [anchor], 'en-GB'), /Wednesday/);
   // Planning: the month of the day on top, also when its four weeks run into the next one.
-  assert.equal(periodTitle('schedule', anchor, viewRange('schedule', anchor).days, 'nl-BE'), 'november 2026');
+  assert.equal(periodTitle('schedule', anchor, viewRange('schedule', anchor).days, 'nl-BE'), 'November 2026');
 });
 
 test('the short period title (a phone) leaves out this year and shortens names', () => {

@@ -11,10 +11,10 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only one part (all, phone, calendar: the phone's calendar only, looks: pictures of every screen on phone and tablet, watch or notifications)"
+        description: "Run only one part (all, phone, calendar: the phone's calendar only, looks: pictures of every screen on phone and tablet, widget: a full Planning widget only, watch or notifications)"
         default: all
         type: choice
-        options: [all, phone, calendar, looks, watch, notifications]
+        options: [all, phone, calendar, looks, widget, watch, notifications]
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -27,7 +27,7 @@ permissions:
 jobs:
   flows:
     name: Android emulator
-    if: inputs.only == 'all' || inputs.only == 'phone' || inputs.only == 'calendar'
+    if: inputs.only == 'all' || inputs.only == 'phone' || inputs.only == 'calendar' || inputs.only == 'widget'
     runs-on: ubuntu-latest
     # The walk-through alone takes about 35 minutes; the widget gallery adds a few.
     timeout-minutes: 60

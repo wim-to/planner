@@ -100,8 +100,14 @@ export function clock(ms) {
   return `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`;
 }
 
-/** The heading of the shown period: "november 2026", "23 – 29 nov. 2026", one long day. */
-export function periodTitle(view, anchor, days, locale, short = false, now = new Date()) {
+/** The heading of the shown period: "November 2026", "23 – 29 nov. 2026", one long day. */
+export function periodTitle(...args) {
+  // A heading starts with a capital, also where the language writes days and months small ("December"; Android: monthTitle).
+  const text = periodText(...args);
+  return text.charAt(0).toLocaleUpperCase(args[3]) + text.slice(1);
+}
+
+function periodText(view, anchor, days, locale, short = false, now = new Date()) {
   // Short (a phone's top bar): no year when it is this year, and a short day name and month.
   const year = (d) => (short && d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' });
   // A month is always written out ("december"), also short: it is the whole title.
