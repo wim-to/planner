@@ -3,12 +3,19 @@ package to.wim.planner.data.model
 /**
  * The weeks the app keeps loaded (plain, so it is unit tested). Each load asks for the month(s)
  * around what is shown; what was loaded before stays when it touches the new stretch, up to
- * [MAX_DAYS] in all, so going back to a week seen a moment ago shows it at once instead of
- * loading it again (2026-12-03). Within [PREFETCH_DAYS] of the edge the next stretch is loaded
- * already, so a sideways swipe never lands on days that still have to come.
+ * [EVENT_DAYS] of events and [MAX_DAYS] of tracked time in all, so going back to a week seen a
+ * moment ago shows it at once instead of loading it again (2026-12-03). The events of the
+ * [AHEAD_DAYS] before and after what is shown are loaded in the background ([around]), so scrolling
+ * lands on days that are there already (2026-12-30).
  */
 object LoadedSpan {
     const val MAX_DAYS = 120
+    const val EVENT_DAYS = 400
+
+    /** How far around what is shown events are loaded ahead, and how little of that is left when it is filled up again. */
+    const val AHEAD_DAYS = 92L
+    const val REFILL_DAYS = 46L
+
     const val PREFETCH_DAYS = 7L
 
     /**
@@ -83,6 +90,28 @@ object LoadedSpan {
         from < loadedFrom -> from to loadedFrom
         to > loadedTo -> loadedTo to to
         else -> null
+    }
+
+    /**
+     * What to ask for so [from, to) is there next to what is loaded: only the side that is missing, with
+     * the days in between when it lies a little further; the whole of it when it is far away or sticks out
+     * on both sides. Null when all of it is loaded.
+     */
+    fun toLoad(loadedFrom: Long, loadedTo: Long, from: Long, to: Long, gapMs: Long = AHEAD_DAYS * Dates.DAY): Pair<Long, Long>? = when {
+        loadedTo <= loadedFrom || from > loadedTo + gapMs || to < loadedFrom - gapMs -> from to to
+        from < loadedFrom && to > loadedTo -> from to to
+        else -> missing(loadedFrom, loadedTo, from, to)
+    }
+
+    /** The stretches to load ahead around the shown [from, to), the later one first; empty while [REFILL_DAYS] are left on both sides. */
+    fun around(loadedFrom: Long, loadedTo: Long, from: Long, to: Long): List<Pair<Long, Long>> {
+        if (from < loadedFrom || to > loadedTo) return emptyList()
+        val ahead = AHEAD_DAYS * Dates.DAY
+        val refill = REFILL_DAYS * Dates.DAY
+        return listOfNotNull(
+            (loadedTo to to + ahead).takeIf { loadedTo - to < refill },
+            (from - ahead to loadedFrom).takeIf { from - loadedFrom < refill },
+        )
     }
 
     /** True when the days [dayFrom, dayTo) are loaded but come within [marginMs] of an edge of what is loaded. */

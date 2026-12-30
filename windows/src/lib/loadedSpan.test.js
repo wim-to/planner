@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLoadGuard, loadVerdict, loadedSpan, mergeLoaded, nearEdge, withSoon } from './loadedSpan.js';
+import { createLoadGuard, inBoth, loadVerdict, loadedSpan, mergeLoaded, nearEdge, withSoon } from './loadedSpan.js';
 
 const DAY = 86400000;
 const d = (n) => new Date(n * DAY);
@@ -80,4 +80,10 @@ test('an older load never overwrites what a newer one or a local write put there
   const third = guard.begin();
   assert.equal(guard.verdict(third), 'use', 'a load started after the write sees it');
   assert.equal(guard.verdict(second), 'superseded');
+});
+
+test('events and tracked time together count only for the days both are loaded for', () => {
+  assert.deepEqual(span(inBoth({ from: d(0), to: d(300) }, { from: d(50), to: d(100) })), [50, 100]);
+  assert.equal(inBoth({ from: d(0), to: d(40) }, { from: d(60), to: d(90) }), null);
+  assert.equal(inBoth({ from: d(0), to: d(40) }, null), null);
 });

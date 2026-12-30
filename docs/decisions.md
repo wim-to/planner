@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-30: Events load ahead of the scrolling, and wait for nothing else
+
+- Items took about three seconds to appear while scrolling the phone's calendar (Wim). Every new month started a whole refresh, and its events
+  showed only when Notion, ClickUp and Toggl had answered too. Now the events of the shown weeks are asked for on their own,
+  beside any refresh, and the tasks (which don't depend on the weeks shown) are left alone.
+- The events of three months before and after what is shown load in the background, on every platform, filled up again when less than a
+  month and a half is left. Up to 400 days of events stay (was 120); tracked time keeps its 120 days, as asking Notion for more is slow and the calendar doesn't show it.
+- Loaded weeks show at once. On the phone they are read again when they were last read over five minutes ago, or when a change elsewhere was
+  announced; the PC and the website read the shown weeks again every minute, as before.
+- The offline copy holds these months too, on the device only.
+
 ## 2026-12-30: All-day events take at most a third of a list widget
 
 - Folding only until the first appointment showed (3.32.1, below) left three all-day lines and one of four appointments in a small Planning

@@ -1,12 +1,17 @@
 /**
  * The weeks the app keeps loaded (as Android's LoadedSpan). Each load asks for the month(s) around
- * what is shown; what was loaded before stays when it touches the new stretch, up to MAX_DAYS in
- * all, so going back to a week seen a moment ago shows it at once instead of loading it again.
- * Within PREFETCH_DAYS of the edge the weeks beyond are loaded already.
+ * what is shown; what was loaded before stays when it touches the new stretch, up to EVENT_DAYS of
+ * events and MAX_DAYS of tracked time, so going back to a week seen a moment ago shows it at once
+ * instead of loading it again. The events of the EVENT_AHEAD_WEEKS around what is shown are loaded in
+ * the background, so scrolling lands on days that are there already (2026-12-30).
  */
 const DAY = 86400000;
 export const MAX_DAYS = 120;
 export const PREFETCH_DAYS = 7;
+export const EVENT_DAYS = 400;
+/** Weeks of events loaded ahead on both sides, and how many days of them are left when they are filled up again. */
+export const EVENT_AHEAD_WEEKS = 13;
+export const REFILL_DAYS = 46;
 /** Weeks loaded beyond what is shown when the shown days come close to the edge of what is loaded. */
 export const AHEAD_WEEKS = 2;
 
@@ -65,6 +70,14 @@ export function withSoon(from, to, today) {
   const b = new Date(day.getFullYear(), day.getMonth(), day.getDate() + SOON_DAYS);
   if (ms(a) > ms(to) || ms(b) < ms(from)) return { from, to, soon: { from: a, to: b } };
   return { from: new Date(Math.min(ms(a), ms(from))), to: new Date(Math.max(ms(b), ms(to))), soon: null };
+}
+
+/** The days in both stretches ({from, to} or null): what counts events and tracked time together needs both. Null when there are none. */
+export function inBoth(a, b) {
+  if (!a || !b) return null;
+  const from = Math.max(ms(a.from), ms(b.from));
+  const to = Math.min(ms(a.to), ms(b.to));
+  return from < to ? { from: new Date(from), to: new Date(to) } : null;
 }
 
 /** Whether the shown range ({start, end}) is loaded but comes within `days` of an edge of what is loaded. */

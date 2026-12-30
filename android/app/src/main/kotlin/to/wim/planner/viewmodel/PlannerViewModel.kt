@@ -488,7 +488,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             // too when its time changed.
             launch {
                 container.refreshRequests.collect { toggl ->
-                    if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) reloadNow(manual = toggl, fresh = false)
+                    if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) {
+                        repo.staleEvents()
+                        reloadNow(manual = toggl, fresh = false)
+                    }
                     if (_view.value.ready && routineStore.ready()) loadRoutines()
                 }
             }
@@ -528,12 +531,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Reloads the visible range; [ahead]: also the weeks around it; [fresh]: drops the other weeks
+     * Reloads the visible range; [fresh]: drops the other weeks
      * kept from before (start, sign-in, other calendars or projects), so none shows old data.
      */
-    fun reload(ahead: Boolean = false, fresh: Boolean = false) {
+    fun reload(fresh: Boolean = false) {
         refreshJob?.cancel()
-        refreshJob = viewModelScope.launch { reloadNow(ahead = ahead, fresh = fresh) }
+        refreshJob = viewModelScope.launch { reloadNow(fresh = fresh) }
     }
 
     /**
@@ -551,34 +554,83 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The window that is being loaded now, so a view change inside it does not start it again. */
     @Volatile private var loading: Pair<Long, Long>? = null
 
+    /** Loads the events on screen after a scroll; [landing] is the window it asked for. */
+    private var scrollJob: Job? = null
+    private var landing: Pair<Long, Long>? = null
+
+    /** Loads what lies around the screen, for the next scrolls. */
+    private var aroundJob: Job? = null
+
+    /**
+     * The calendar was scrolled to the shown days. Their events come first and on their own, beside a
+     * refresh that may be running: a refresh also waits for Notion, ClickUp and Toggl, so items took
+     * seconds to appear (Wim, 2026-12-30). [orRefresh]: when that can't be done now, a whole refresh
+     * says why or tries again.
+     */
+    private fun loadScrolled(orRefresh: Boolean = true) {
+        val (from, to) = window()
+        if (scrollJob?.isActive == true && landing == from to to) return
+        val loaded = repo.state.value.data
+        // The screen goes before the weeks around where it was.
+        if (from < loaded.rangeFrom || to > loaded.rangeTo) aroundJob?.cancel()
+        scrollJob?.cancel()
+        landing = from to to
+        scrollJob = viewModelScope.launch {
+            val ok = repo.loadStretch(from, to, renew = POLL_MS, keepAll = _view.value.view == CalView.SCHEDULE)
+            val data = repo.state.value.data
+            if (ok) loadAround() else if (orRefresh && (from < data.rangeFrom || to > data.rangeTo)) reload()
+        }
+    }
+
+    /** The tracked time of the shown weeks, and the events of the months around them ([LoadedSpan.around]). */
+    private fun loadAround() {
+        if (aroundJob?.isActive == true) return
+        aroundJob = viewModelScope.launch {
+            do {
+                val shown = window()
+                // Planning fetches its further weeks itself ([growPlan]).
+                if (_view.value.view != CalView.SCHEDULE) {
+                    val data = repo.state.value.data
+                    for ((a, b) in LoadedSpan.around(data.rangeFrom, data.rangeTo, shown.first, shown.second)) repo.loadStretch(a, b, keepAll = false)
+                }
+                val days = visibleDays()
+                val first = Dates.startOfDay(days.first(), zone)
+                val end = Dates.startOfDay(days.last().plusDays(1), zone)
+                val data = repo.state.value.data
+                if (first < data.entriesFrom || end > data.entriesTo || LoadedSpan.nearEdge(first, end, data.entriesFrom, data.entriesTo)) {
+                    window(ahead = true).let { (a, b) -> repo.loadTime(a, b) }
+                }
+                // Scrolled on meanwhile: around the new place too.
+            } while (window() != shown)
+        }
+    }
+
     /** Loads only when the shown days are outside what is loaded (or being loaded). */
     private fun reloadIfNeeded() {
         val days = visibleDays()
         // Routine moments on days before the recent log need the whole log, else they show as missed.
         if (routineStore.beforeLog(days.first())) needRoutineHistory()
-        val from = Dates.startOfDay(days.first(), zone)
+        val data = repo.state.value.data
+        // Scrolling never waits for a refresh: only the very first load, which also reads the calendars.
+        if (data.rangeTo > data.rangeFrom && data.calendars.isNotEmpty()) return loadScrolled()
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
-        val data = state.value.data
         val top = Dates.startOfDay(CalendarRange.firstOnScreen(_view.value.view, days), zone)
         val inside = { a: Long, b: Long -> b > a && top >= a && to <= b }
         val busy = loading
         if (busy != null && inside(busy.first, busy.second)) return
-        // Loaded already: shown at once; close to the edge the weeks beyond are loaded meanwhile.
-        if (inside(data.rangeFrom, data.rangeTo)) {
-            if (LoadedSpan.nearEdge(from, to, data.rangeFrom, data.rangeTo)) reload(ahead = true)
-            return
-        }
         reload()
     }
 
-    private suspend fun reloadNow(manual: Boolean = false, ahead: Boolean = false, fresh: Boolean = manual) {
-        val (from, to) = window(ahead)
+    private suspend fun reloadNow(manual: Boolean = false, fresh: Boolean = manual) {
+        val (from, to) = window()
         loading = from to to
         try {
             repo.refresh(from, to, manual, keepRest = !fresh, keepAll = _view.value.view == CalView.SCHEDULE)
         } finally {
             if (loading == from to to) loading = null
         }
+        // Scrolled on while it ran: the weeks shown now, and those around them.
+        if (scrollJob?.isActive != true) loadScrolled(orRefresh = false)
         // Tasks another device finished since count in the summary too.
         if (fresh) _doneTasks.value.let { if (it.loaded && !it.loading) loadDoneTasks(it.since, force = true) }
         // The widgets' coming days, at most every few minutes (a no-op when the range above covers them).
@@ -2427,7 +2479,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_ANCHOR = "anchor"
 
         /** How long Maand rests on a month before it loads. */
-        const val MONTH_REST_MS = 200L
+        const val MONTH_REST_MS = 100L
 
         /** Debug builds' demo mode only: the day the app opens on instead of today (docs/testing.md). */
         const val KEY_OPEN_ON = "open_on"

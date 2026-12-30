@@ -427,6 +427,10 @@ class PlannerRepository(
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
     private val loadMutex = Mutex()
+    /** The events of a stretch load beside a refresh, which also waits for the tasks and the time ([loadStretch]). */
+    private val stretchMutex = Mutex()
+    /** Which stretches of events were read when, newest last ([loadStretch]); [staleEvents] forgets them. */
+    private val eventReads = java.util.concurrent.ConcurrentLinkedDeque<Triple<Long, Long, Long>>()
     /** Counts the sign-outs ([clear]): a sync that began before one does not bring its documents back. */
     @Volatile private var sessions = 0
     private var settingsJob: Job? = null
@@ -764,7 +768,7 @@ class PlannerRepository(
      * (Planning's long list); false keeps only the new load.
      */
     suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true, keepAll: Boolean = false) = loadMutex.withLock {
-        val most = if (keepAll) Long.MAX_VALUE else LoadedSpan.MAX_DAYS * Dates.DAY
+        val most = if (keepAll) Long.MAX_VALUE else LoadedSpan.EVENT_DAYS * Dates.DAY
         if (demo != null) {
             lastKeepAll = keepAll
             return@withLock demoRefresh(demo, from, to, keepRest, most)
@@ -774,6 +778,8 @@ class PlannerRepository(
         val session = sessions
         lastWindow = from to to
         lastKeepAll = keepAll
+        // Other calendars, or Vernieuwen: nothing read before counts as read just now.
+        if (!keepRest) staleEvents()
         val editSeq = eventEdits.seq
         val startedAt = clock()
         // The setup screen follows the first load part by part; later loads leave the parts alone.
@@ -810,32 +816,21 @@ class PlannerRepository(
             val togglJob = async { loadToggl(s, timeFrom, timeTo, old, errors, manual).also { loaded(LoadPart.TOGGL) } }
             val (events, tasks, entries) = keepQueued(evJob.await(), taskJob.await().tasks, timeJob.await().first)
             val (_, schemas, cuUsers) = taskJob.await()
-            // What was loaded before stays next to the new stretch (LoadedSpan), up to a few months.
-            val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to, most) else from to to
-            val allEvents = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key })
-            val timeSpan = if (keepRest) LoadedSpan.span(old.entriesFrom, old.entriesTo, timeFrom, timeTo, most) else timeFrom to timeTo
-            val allEntries = LoadedSpan.merge(old.entries, entries, timeFrom, timeTo, timeSpan, { it.start }, { it.start }, { it.id }, keep = { !it.running })
+            // What was loaded before stays next to the new stretch (LoadedSpan), up to a year.
+            val time = mergeTime(old, entries, timeFrom, timeTo, keepRest)
             val (_, timeSchemas) = timeJob.await()
             // A load that covers the coming days also renews them for the widgets.
             val (aFrom, aTo) = aheadWindow()
             val covers = from <= aFrom && to >= aTo
             val (recent, recentFailed) = recentJob.await()
             val togglLoad = togglJob.await()
-            val togglRaw = LoadedSpan.merge(
-                old.togglRaw, togglLoad.raw, timeFrom - Dates.DAY, timeTo + Dates.DAY, timeSpan, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
-                keep = { !it.running && it.acct in togglLoad.stamps },
-                // Toggl runs one timer at a time: another one running means the one shown was stopped.
-                always = { e -> e.running && e.acct in togglLoad.stamps && togglLoad.raw.none { it.running && it.acct == e.acct } },
-            )
+            val togglRaw = mergeToggl(old, togglLoad, timeFrom, timeTo, time.entriesFrom to time.entriesTo)
             val data = PlannerData(
                 calendars = calendars,
-                events = allEvents,
-                rangeFrom = span.first,
-                rangeTo = span.second,
-                entriesFrom = timeSpan.first,
-                entriesTo = timeSpan.second,
+                entriesFrom = time.entriesFrom,
+                entriesTo = time.entriesTo,
                 tasks = tasks,
-                entries = allEntries,
+                entries = time.entries,
                 schemas = schemas + timeSchemas,
                 email = email,
                 clickupUsers = cuUsers,
@@ -853,8 +848,14 @@ class PlannerRepository(
                 zone = z.id,
             )
             if (session == sessions) {
-                val shown = withEdits(data, editSeq, startedAt)
-                if (writes == 0) setLoaded(shown) { withEdits(data, editSeq, startedAt) } else missedLoad = true
+                // Weeks that were scrolled to while this ran ([loadStretch]) stay too.
+                val shown = { withEdits(withEvents(data, placedIn(_state.value.data, z), old, events, from, to, keepRest, most), editSeq, startedAt) }
+                if (writes == 0) {
+                    setLoaded(shown(), shown)
+                    if (errors.keys.none { it.startsWith("cal:") }) readEvents(from, to, startedAt)
+                } else {
+                    missedLoad = true
+                }
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
                 saveCache()
                 // Plannings and deadlines Planner keeps for tasks that are done or gone and long past, only after every source loaded.
@@ -873,17 +874,23 @@ class PlannerRepository(
     }
 
     /**
-     * Only the events of what is missing of [from, to) beside the loaded stretch, for the Planning list that
-     * scrolls on: no tasks, time or calendars again, and no loading sign. False when it can't now.
+     * Only the events of what is missing of [from, to) beside the loaded stretch, for a calendar that
+     * scrolls on: no tasks, time or calendars again, and no loading sign. Doesn't wait for a refresh.
+     * [renew]: asks for all of it when it was last read longer ago than that. [keepAll]: nothing loaded
+     * is let go of (Planning's long list). False when it can't now.
      */
-    suspend fun loadStretch(from: Long, to: Long): Boolean = loadMutex.withLock {
+    suspend fun loadStretch(from: Long, to: Long, renew: Long? = null, keepAll: Boolean = true): Boolean = stretchMutex.withLock {
         val z = zone()
         val old = placedIn(_state.value.data, z)
-        if (old.rangeTo <= old.rangeFrom) return@withLock false
-        val (start, end) = LoadedSpan.missing(old.rangeFrom, old.rangeTo, from, to) ?: return@withLock true
+        // Without the calendars nothing can be asked: a refresh reads them first.
+        if (old.rangeTo <= old.rangeFrom || old.calendars.isEmpty()) return@withLock false
+        val (start, end) = LoadedSpan.toLoad(old.rangeFrom, old.rangeTo, from, to)
+            ?: (from to to).takeIf { renew != null && !readSince(from, to, clock() - renew) }
+            ?: return@withLock true
         val session = sessions
         val editSeq = eventEdits.seq
         val startedAt = clock()
+        var failed: Set<String> = emptySet()
         val events = if (demo != null) {
             delay(demo.loadMs)
             if (demo.offline) return@withLock false
@@ -895,26 +902,106 @@ class PlannerRepository(
             val found = loadEvents(old.calendars, phone, _settings.value, start, end, old, errors)
             // Without network nothing came: the list ends here for now instead of showing empty weeks.
             if (errors.isNotEmpty() && errors.size >= old.calendars.count { !DeviceCalendars.isDevice(it.id) }) return@withLock false
+            failed = errors.keys
             // One calendar that failed is told, as after a refresh: its weeks here are not simply empty.
             if (errors.isNotEmpty() && session == sessions) _state.update { it.copy(errors = it.errors + errors) }
             found
         }
         if (session != sessions || writes > 0) return@withLock false
+        val most = if (keepAll) Long.MAX_VALUE else LoadedSpan.EVENT_DAYS * Dates.DAY
         val grown = {
-            val now = _state.value.data
-            val span = minOf(now.rangeFrom, start) to maxOf(now.rangeTo, end)
+            val now = placedIn(_state.value.data, z)
+            val span = LoadedSpan.span(now.rangeFrom, now.rangeTo, start, end, most)
             val kept = keepQueued(events, now.tasks, now.entries).first
             withEdits(now.copy(events = LoadedSpan.merge(now.events, kept, start, end, span, { it.start }, { it.end }, { it.key }), rangeFrom = span.first, rangeTo = span.second), editSeq, startedAt)
         }
         setLoaded(grown(), grown)
+        if (failed.isEmpty()) readEvents(start, end, startedAt)
         true
     }
+
+    /** The tracked time of [first, end) next to what is loaded, for weeks that were scrolled to: only that, without a loading sign. */
+    suspend fun loadTime(first: Long, end: Long) = loadMutex.withLock {
+        if (demo != null || !accounts.isConnected(Service.GOOGLE)) return@withLock
+        val session = sessions
+        val old = _state.value.data
+        // This week always comes along; for weeks too far from it only this week is kept, which is there already.
+        val (from, to) = timeWindow(first, end)
+        if (from >= old.entriesFrom && to <= old.entriesTo) return@withLock
+        val startedAt = clock()
+        val s = _settings.value
+        val errors = java.util.concurrent.ConcurrentHashMap<String, LoadError>()
+        val (entries, toggl) = coroutineScope {
+            val notion = async { loadEntries(s, from, to, old, errors).first }
+            val toggl = async { loadToggl(s, from, to, old, errors, manual = false) }
+            keepQueued(emptyList(), emptyList(), notion.await()).third to toggl.await()
+        }
+        // A failed one is said by the next refresh; the weeks count as not loaded until then.
+        if (session != sessions || writes > 0 || errors.isNotEmpty()) return@withLock
+        val time = mergeTime(old, entries, from, to, keepRest = true)
+        val togglRaw = mergeToggl(old, toggl, from, to, time.entriesFrom to time.entriesTo)
+        val shown = {
+            withEdits(
+                _state.value.data.copy(
+                    entries = time.entries, entriesFrom = time.entriesFrom, entriesTo = time.entriesTo,
+                    togglRaw = togglRaw, togglStamps = toggl.stamps, togglProjects = toggl.projects,
+                ),
+                eventEdits.seq, startedAt,
+            )
+        }
+        setLoaded(shown(), shown)
+    }
+
+    /** [data] of a refresh of [from, to) with its [events] laid over those shown [now]; [old]: what was shown when it began. */
+    private fun withEvents(data: PlannerData, now: PlannerData, old: PlannerData, events: List<CalEvent>, from: Long, to: Long, keepRest: Boolean, most: Long): PlannerData {
+        val scrolled = now.rangeFrom != old.rangeFrom || now.rangeTo != old.rangeTo
+        val apart = now.rangeTo < from || now.rangeFrom > to
+        // Scrolled far away meanwhile: these weeks are no longer the ones on screen.
+        if (scrolled && apart) return data.copy(events = now.events, rangeFrom = now.rangeFrom, rangeTo = now.rangeTo)
+        val span = when {
+            scrolled -> LoadedSpan.span(now.rangeFrom, now.rangeTo, from, to, Long.MAX_VALUE)
+            keepRest -> LoadedSpan.span(now.rangeFrom, now.rangeTo, from, to, most)
+            else -> from to to
+        }
+        val known = data.calendars.mapTo(HashSet()) { it.id }
+        val before = if (keepRest) now.events else now.events.filter { it.calendarId in known }
+        return data.copy(events = LoadedSpan.merge(before, events, from, to, span, { it.start }, { it.end }, { it.key }), rangeFrom = span.first, rangeTo = span.second)
+    }
+
+    /** [old] with the time entries a load gave for [from, to). */
+    private fun mergeTime(old: PlannerData, entries: List<TimeEntry>, from: Long, to: Long, keepRest: Boolean): PlannerData {
+        val span = if (keepRest) LoadedSpan.span(old.entriesFrom, old.entriesTo, from, to) else from to to
+        return old.copy(
+            entries = LoadedSpan.merge(old.entries, entries, from, to, span, { it.start }, { it.start }, { it.id }, keep = { !it.running }),
+            entriesFrom = span.first, entriesTo = span.second,
+        )
+    }
+
+    /** The Toggl entries of [old] with what [load] gave for [from, to). */
+    private fun mergeToggl(old: PlannerData, load: TogglLoad, from: Long, to: Long, span: Pair<Long, Long>): List<TogglRawEntry> = LoadedSpan.merge(
+        old.togglRaw, load.raw, from - Dates.DAY, to + Dates.DAY, span, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
+        keep = { !it.running && it.acct in load.stamps },
+        // Toggl runs one timer at a time: another one running means the one shown was stopped.
+        always = { e -> e.running && e.acct in load.stamps && load.raw.none { it.running && it.acct == e.acct } },
+    )
+
+    private fun readEvents(from: Long, to: Long, at: Long) {
+        eventReads += Triple(from, to, at)
+        while (eventReads.size > READS_KEPT) eventReads.pollFirst()
+    }
+
+    /** Whether the events of [from, to) were read in one go at or after [since]. */
+    private fun readSince(from: Long, to: Long, since: Long): Boolean = eventReads.any { (a, b, at) -> a <= from && b >= to && at >= since }
+
+    /** Something changed elsewhere: loaded weeks still show at once, and are read again when they are scrolled to. */
+    fun staleEvents() = eventReads.clear()
 
     /** [refresh] in demo mode: the same keeping of what was loaded and of queued writes, from [DemoServer]. */
     private suspend fun demoRefresh(server: DemoServer, from: Long, to: Long, keepRest: Boolean, most: Long) {
         lastWindow = from to to
         val editSeq = eventEdits.seq
         val startedAt = clock()
+        val before = _state.value.data
         _state.update { it.copy(loading = true) }
         delay(server.loadMs)
         if (server.offline) {
@@ -929,18 +1016,14 @@ class PlannerRepository(
         val loaded = server.load(from, to)
         val (timeFrom, timeTo) = timeWindow(from, to)
         val (events, tasks, entries) = keepQueued(loaded.first, loaded.second, server.load(timeFrom, timeTo).third)
-        val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to, most) else from to to
-        val timeSpan = if (keepRest) LoadedSpan.span(old.entriesFrom, old.entriesTo, timeFrom, timeTo, most) else timeFrom to timeTo
+        val time = mergeTime(old, entries, timeFrom, timeTo, keepRest)
         val (aFrom, aTo) = aheadWindow()
         val data = old.copy(
             calendars = src.calendars,
-            events = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key }),
-            rangeFrom = span.first,
-            rangeTo = span.second,
-            entriesFrom = timeSpan.first,
-            entriesTo = timeSpan.second,
+            entriesFrom = time.entriesFrom,
+            entriesTo = time.entriesTo,
             tasks = tasks,
-            entries = LoadedSpan.merge(old.entries, entries, timeFrom, timeTo, timeSpan, { it.start }, { it.start }, { it.id }, keep = { !it.running }),
+            entries = time.entries,
             schemas = src.schemas,
             email = src.email,
             clickupUsers = src.clickupUsers,
@@ -950,8 +1033,13 @@ class PlannerRepository(
             recent = old.recent.ifEmpty { src.recent },
             onlineAt = clock(),
         )
-        val shown = withEdits(data, editSeq, startedAt)
-        if (writes == 0) setData(shown, initial = false) else missedLoad = true
+        val shown = withEdits(withEvents(data, old, before, events, from, to, keepRest, most), editSeq, startedAt)
+        if (writes == 0) {
+            setData(shown, initial = false)
+            readEvents(from, to, startedAt)
+        } else {
+            missedLoad = true
+        }
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false, loadedParts = LoadPart.entries.toSet()) }
         saveCache()
     }
@@ -992,6 +1080,9 @@ class PlannerRepository(
 
     /** The stretch time is loaded for with the events of [from, to): this week always comes along ([LoadedSpan.withNow]). */
     private fun timeWindow(from: Long, to: Long): Pair<Long, Long> {
+        // A whole reload of the events ([reloadRange]) can span a year: the time stays with its own weeks.
+        val now = _state.value.data
+        if (to - from > LoadedSpan.MAX_DAYS * Dates.DAY && now.entriesTo > now.entriesFrom) return now.entriesFrom to now.entriesTo
         val z = zone()
         val week = Dates.weekStartOf(Dates.dayOf(clock(), z), _settings.value.weekStart)
         return LoadedSpan.withNow(from, to, Dates.startOfDay(week, z), Dates.startOfDay(week.plusDays(7), z))
@@ -4362,6 +4453,7 @@ class PlannerRepository(
         contactsAt = 0
         _contacts.value = Contacts.State()
         lastWindow = null
+        eventReads.clear()
         missedLoad = false
         _gtaskTimes.value = null
         gttIndex = null
@@ -4624,6 +4716,9 @@ class PlannerRepository(
         }
 
         const val DEBOUNCE_MS = 1000L
+
+        /** How many reads of events are remembered ([readSince]). */
+        private const val READS_KEPT = 40
 
         /** [LoadError.detail] of an account that has to sign in again. */
         const val SIGNED_OUT = "signed_out"
