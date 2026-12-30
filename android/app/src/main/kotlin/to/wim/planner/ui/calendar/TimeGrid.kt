@@ -640,7 +640,7 @@ fun TimeGrid(
             val most = HeaderLines.maxLines(with(density) { LocalWindowInfo.current.containerSize.height.toDp() }.value, line.value)
             val canFold = lines > most
             val folded = canFold && !allDayOpen
-            val fit = if (folded) MonthLayout.cap(cells.filter { it.first / n == 1 }.map { it.copy(first = it.first - n, last = it.last - n) }, n, most) else null
+            val fit = if (folded) MonthLayout.week(allDay.subList(n, 2 * n), most, { it.key }, compareBy { it.place }) else null
             val drawn = if (fit == null) cells else cells.filter { it.first / n != 1 } + fit.bars.map { it.copy(first = it.first + n, last = it.last + n) }
             val rowH = line * (if (folded) most else lines) - 2.dp
             val allDayDrag = draggingTask || (drag.item as? DragItem.EventItem)?.event?.let { it.allDay || model.raised(it) } == true

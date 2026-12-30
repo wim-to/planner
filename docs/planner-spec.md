@@ -264,7 +264,7 @@ Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
 that is also the first project, gets those databases once (all categories), not twice.
 Under the weekday and date of Dag, 3 dagen and Week the all-day items and routine moments without a time
-are stacked per day in the order of the calendars ("All-day events" below). The row is only as
+are stacked per day, bars over several days on top ("All-day events" below). The row is only as
 high as the busiest shown day needs, and absent when nothing is on it. The time you logged is not in the
 calendar (Wim, 2026-12-29: "neemt te veel plek in, je ziet dit bij Tijd"): no time lane, no total at the date, also
 not in the calendar widgets; Tijd and its widget keep it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
@@ -1765,10 +1765,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   one line with the title, no icon, no "Hele dag". Holidays, birthdays, a whole day out of office and the working
   location are drawn the same way. The Compact setting, its icons at the date and its own order are gone; the
   keys `compact`, `icon`, `away`, `location` and `compactOrder` stay in the synced settings for older versions
-  and are no longer read. **Order**: events follow the order of the calendars (`calOrder`), within a calendar the
+  and are no longer read. **Order**: where days stand side by side (Maand, the all-day row of Week and 3 dagen), items on several of the days go on top and one-day items under them, so no bar leaves an empty line on its other days (Wim, 2026-12-30). Within each of the two, and everywhere else, events follow the order of the calendars (`calOrder`), within a calendar the
   longest first, then the earliest; after them open tasks brought to today, tasks planned for the day, and routines. Each item
-  goes under everything already on its days, so a lower line is never filled with something that belongs
-  later. Maand, the month dots, the widgets and the watch leave the working location out (it is on almost every day).
+  goes under everything already on its days, so a free line above is filled with something that belongs
+  later only when that would not fit otherwise. Maand, the month dots, the widgets and the watch leave the working location out (it is on almost every day).
   Logic: `windows/src/lib/wholeDay.js`, `android/.../data/model/WholeDay.kt`.
 - **An event or task with times that runs over several days** (Wim, 2026-12-29) is one slim line on each of its days in Planning,
   the widgets and the watch (which list it once, on the first day it is still on), at its place by start time. The first day
@@ -1784,11 +1784,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
   them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until
   the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
-  (every platform) "+N" counts all that is left out, and an event of several days goes on all its days. In the **Planning** and
+  (every platform) "+N" counts all that is left out on that day. One-day items make room before a bar over several days, which would look wrong gone on one of its days; only where the bars alone are too many one makes room, on the full days only, so no day says "+N" while it has room (Wim, 2026-12-30; the all-day row of Week and 3 dagen too). In the **Planning** and
   **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts) and
-  only as far as that brings more appointments, tasks or routines into view; with none in reach (today's are over, the
-  next too far down) every all-day event keeps its line. The last line has "+N" and opens the day. Days below what is
-  in view don't fold. The Month widget folds them too; the Week widget names them last.
+  only as far as it takes to see the first appointment, task or routine, so a taller widget never folds more than a lower
+  one that shows it (Wim, 2026-12-30); with none in reach (today's are over, the next too far down) every all-day event
+  keeps its line. The last line has "+N" and opens the day. Days below that first one don't fold. The Month widget folds them too; the Week widget names them last.
 - **Beschikbaar has no sign in the calendar** (Wim, 2026-12-29, every platform): an event or time slot shown as free looks
   like any other; only its details say it.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the

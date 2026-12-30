@@ -210,31 +210,31 @@ object WidgetData {
     fun ongoing(item: AgendaItem, now: Long): Boolean = !item.allDay && item.start <= now && item.end > now
 
     /**
-     * The days of a list that scrolls, with the all-day events folded only as far as it takes to see more of the rest (what
-     * has a time, tasks, routines) in [room] without scrolling (Wim, 2026-12-29): one all-day line less at a time, from the day
-     * with the most, down to one. Where folding brings nothing else into view, every all-day event keeps its line: "+2" with no
-     * appointment in sight hid them for nothing. Nothing else is hidden, and the days below the last one brought into view keep
-     * all their lines. [height]: of a line of day number i, [head]: of its heading.
+     * The days of a list that scrolls, with the all-day events folded only as far as it takes to see the first of the rest (what
+     * has a time, a task, a routine) in [room] without scrolling: one all-day line less at a time, from the day with the most,
+     * down to one. It stops at that first one, so a taller widget never folds more than a lower one that shows it (Wim,
+     * 2026-12-30: counting all that comes into view folded a tall widget for one more line at its bottom edge). Where folding
+     * doesn't bring it into view, every all-day event keeps its line (Wim, 2026-12-29), and so do the days below it.
+     * [height]: of a line of day number i, [head]: of its heading.
      */
     fun foldToFit(days: List<List<AgendaItem>>, room: Float, head: (Int) -> Float, height: (Int, AgendaItem) -> Float): List<List<AgendaItem>> {
-        // Per item in view that is no all-day event: its day.
-        fun inView(list: List<List<AgendaItem>>): List<Int> {
-            val seen = mutableListOf<Int>()
+        val first = days.indexOfFirst { d -> d.any { !it.allDayEvent } }
+        if (first < 0) return days
+        fun inView(list: List<List<AgendaItem>>): Boolean {
             var y = 0f
-            list.forEachIndexed { i, items ->
+            for (i in 0..first) {
                 y += head(i)
-                for (a in items) {
+                for (a in list[i]) {
                     y += height(i, a)
-                    if (y > room) return seen
-                    if (!a.allDayEvent) seen += i
+                    if (!a.allDayEvent) return y <= room
                 }
             }
-            return seen
+            return false
         }
-        val most = inView(days.map { Agenda.foldAllDay(it) })
+        if (!inView(days.map { Agenda.foldAllDay(it) })) return days
         val out = days.toMutableList()
-        val lines = days.take((most.lastOrNull() ?: -1) + 1).map { d -> d.count { it.allDayEvent } }.toIntArray()
-        while (inView(out).size < most.size) {
+        val lines = days.take(first + 1).map { d -> d.count { it.allDayEvent } }.toIntArray()
+        while (!inView(out)) {
             val i = lines.indices.filter { lines[it] > 1 }.maxByOrNull { lines[it] } ?: break
             lines[i]--
             out[i] = Agenda.foldAllDay(days[i], lines[i])

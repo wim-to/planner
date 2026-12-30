@@ -688,7 +688,7 @@ function TimeGrid({ days }) {
                 <div className="allday-bars">
                     {allDayBars.bars.map((bar) => (
                         <div
-                            key={bar.item.id}
+                            key={`${bar.item.id}:${bar.first}`}
                             className="mbar"
                             style={{
                                 left: `calc(${(bar.first / days.length) * 100}% + 2px)`,
@@ -1917,7 +1917,7 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
             ))}
             {layout.bars.map((bar) => (
                 <div
-                    key={bar.item.id}
+                    key={`${bar.item.id}:${bar.first}`}
                     className="mbar"
                     style={{
                         left: `calc(${(bar.first / 7) * 100}% + 3px)`,
