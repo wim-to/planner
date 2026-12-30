@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Parcel
 import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import to.wim.planner.BuildConfig
 import to.wim.planner.MainActivity
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
@@ -163,9 +165,23 @@ object Widgets {
             val manager = AppWidgetManager.getInstance(ctx)
             withTimeoutOrNull(DRAW_TIMEOUT_MS) {
                 widget.runComposition(ctx, glanceId, manager.getAppWidgetOptions(id)).first()
-            }?.let { manager.updateAppWidget(id, it) }
+            }?.let {
+                if (BuildConfig.DEBUG) Log.d("Planner", "Widget $id (${widget.javaClass.simpleName}): ${weight(it) / 1024} KB")
+                manager.updateAppWidget(id, it)
+            }
         }.getOrNull()
         if (drawn == null) runCatching { widget.update(ctx, glanceId) }
+    }
+
+    /** What [views] weighs on its way to the launcher, in bytes (the emulator tests read it in the log). */
+    private fun weight(views: RemoteViews): Int {
+        val parcel = Parcel.obtain()
+        return try {
+            views.writeToParcel(parcel, 0)
+            parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
     }
 
     private const val DRAW_TIMEOUT_MS = 20_000L
