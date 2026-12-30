@@ -113,4 +113,22 @@ class LoadedSpanTest {
         assertEquals(-20 * d to 0L, LoadedSpan.missing(0, 40 * d, -20 * d, 30 * d))
         assertEquals(null, LoadedSpan.missing(0, 40 * d, 0, 40 * d))
     }
+
+    @Test fun scrollingAsksOnlyForWhatIsMissing() {
+        assertEquals(null, LoadedSpan.toLoad(0, 40 * d, 10 * d, 40 * d))
+        assertEquals(40 * d to 70 * d, LoadedSpan.toLoad(0, 40 * d, 30 * d, 70 * d))
+        // A little further: the days in between too. Far away or nothing loaded: only what is shown.
+        assertEquals(40 * d to 90 * d, LoadedSpan.toLoad(0, 40 * d, 60 * d, 90 * d))
+        assertEquals(400 * d to 440 * d, LoadedSpan.toLoad(0, 40 * d, 400 * d, 440 * d))
+        assertEquals(400 * d to 440 * d, LoadedSpan.toLoad(0, 0, 400 * d, 440 * d))
+        assertEquals(-5 * d to 45 * d, LoadedSpan.toLoad(0, 40 * d, -5 * d, 45 * d))
+    }
+
+    @Test fun theMonthsAroundLoadBeforeTheyAreScrolledTo() {
+        assertEquals(listOf(140 * d to 232 * d, 8 * d to 100 * d), LoadedSpan.around(100 * d, 140 * d, 100 * d, 140 * d))
+        // Enough left on both sides: nothing. Running out on one side: only that one.
+        assertEquals(emptyList<Pair<Long, Long>>(), LoadedSpan.around(8 * d, 232 * d, 120 * d, 160 * d))
+        assertEquals(listOf(232 * d to 292 * d), LoadedSpan.around(8 * d, 232 * d, 160 * d, 200 * d))
+        assertEquals(emptyList<Pair<Long, Long>>(), LoadedSpan.around(100 * d, 140 * d, 90 * d, 130 * d))
+    }
 }

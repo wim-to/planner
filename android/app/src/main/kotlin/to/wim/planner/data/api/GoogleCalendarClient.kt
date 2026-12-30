@@ -106,7 +106,7 @@ class GoogleCalendarClient(
         val key = "${caller.account}|$calendarId|${zone.id}|$from|$to"
         val kept = lists.get(key)
         do {
-            val url = "${eventsUrl(calendarId)}?singleEvents=true&orderBy=startTime&maxResults=250" +
+            val url = "${eventsUrl(calendarId)}?singleEvents=true&orderBy=startTime&maxResults=2500" +
                 "&timeMin=${enc(Dates.offsetIso(from, zone))}&timeMax=${enc(Dates.offsetIso(to, zone))}" +
                 (if (isBirthdays(calendarId)) listOf(BIRTHDAY) else EVENT_TYPES).joinToString("") { "&eventTypes=$it" } +
                 (page?.let { "&pageToken=${enc(it)}" } ?: "")
@@ -132,7 +132,7 @@ class GoogleCalendarClient(
                 }
                 lists.remove(key)
             }
-            // Up to 250 events per page: read off the thread that draws the screen.
+            // Up to 2500 events per page: read off the thread that draws the screen.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 r.a("items").forEach { item -> (item as? JsonObject)?.let { parseEvent(calendarId, it, zone) }?.let(out::add) }
             }

@@ -33,7 +33,7 @@ import { nearCache } from '../lib/nearCache.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { monthSpan } from '../lib/monthScroll.js';
-import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
+import { AHEAD_WEEKS, EVENT_AHEAD_WEEKS, EVENT_DAYS, REFILL_DAYS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { createJustSent } from '../lib/justSent.js';
 import { scheduleFollow } from '../lib/scheduleFollow.js';
@@ -370,6 +370,7 @@ export const useStore = create((set, get) => {
         notionMe: Object.fromEntries(notionMeKnown),
         events,
         loadedRange,
+        timeRange: s.timeRange,
         entries: s.entries,
         recent: s.recent.list,
         togglEntries: s.togglEntries,
@@ -603,28 +604,36 @@ export const useStore = create((set, get) => {
   const withQueued = (service, loaded, local) => (outbox ? overlay(loaded, local, outbox.targets(service)) : loaded);
 
   // Everything loads for the whole month(s) around what is shown (see loadWindow); `ahead` reaches
-  // a few weeks further either way, for the weeks the next steps go to.
-  const range = (ahead = false) => {
+  // `weeks` further either way, for the weeks the next steps go to.
+  const range = (ahead = false, weeks = AHEAD_WEEKS) => {
     const r = shownRange();
-    const days = 7 * AHEAD_WEEKS;
+    const days = 7 * weeks;
     return loadWindow(ahead ? { start: addDays(r.start, -days), end: addDays(r.end, days) } : r, get().settings.weekStart);
   };
   // What a load keeps from before next to the stretch it loaded (lib/loadedSpan.js); `fresh` keeps nothing.
-  const spanAfter = (from, to, fresh) => (fresh ? { from, to } : loadedSpan(get().loadedRange, from, to));
-  let prefetching = false;
-  // A view or date change loads only when the shown days are not loaded yet; close to the edge of
-  // what is loaded, the weeks beyond are loaded meanwhile.
-  const loadShown = () => {
+  const spanAfter = (from, to, fresh) => (fresh ? { from, to } : loadedSpan(get().loadedRange, from, to, EVENT_DAYS));
+  const timeSpanAfter = (from, to, fresh) => (fresh ? { from, to } : loadedSpan(get().timeRange, from, to));
+  const eventsThere = () => {
     const { loadedRange, eventsKnown } = get();
-    if (rangeInside(shownRange(), loadedRange) && (!eventsKnown || rangeInside(shownRange(), eventsKnown))) {
-      if (!prefetching && nearEdge(shownRange(), get().loadedRange)) {
-        prefetching = true;
-        Promise.all([get().loadEvents({ quiet: true, ahead: true }), get().loadTime({ ahead: true })]).finally(() => (prefetching = false));
-      }
-      return;
-    }
-    get().loadEvents();
-    get().loadTime();
+    return rangeInside(shownRange(), loadedRange) && (!eventsKnown || rangeInside(shownRange(), eventsKnown));
+  };
+  // The events of the months around what is shown, in the background: scrolling there finds them loaded.
+  let ahead = null;
+  const loadAhead = () => {
+    if (ahead || !eventsThere() || !nearEdge(shownRange(), get().eventsKnown || get().loadedRange, REFILL_DAYS)) return;
+    const mine = get().loadEvents({ quiet: true, ahead: true }).finally(() => {
+      if (ahead === mine) ahead = null;
+    });
+    ahead = mine;
+  };
+  // A view or date change loads only when the shown days are not loaded yet; close to the edge of
+  // what is loaded, the weeks beyond are loaded meanwhile. The tracked time has its own, shorter stretch.
+  const loadShown = () => {
+    if (eventsThere()) loadAhead();
+    else get().loadEvents();
+    const { timeRange } = get();
+    if (!rangeInside(shownRange(), timeRange)) get().loadTime();
+    else if (nearEdge(shownRange(), timeRange)) get().loadTime({ ahead: true });
   };
 
   return {
@@ -655,6 +664,8 @@ export const useStore = create((set, get) => {
     resetLoadParts: () => set({ loadParts: {} }),
     // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
     loadedRange: null,
+    // The stretch the tracked time is loaded for: shorter than the events', which load further ahead.
+    timeRange: null,
     /** The part a calendar has answered for: other days are asked for again when shown, and the calendar says it. */
     eventsKnown: null,
     // Google Contacts as guest suggestions (lib/contacts.js), every Google account together. Kept
@@ -805,6 +816,7 @@ export const useStore = create((set, get) => {
         cu: cuCache(cache.cu),
         events: followZone(cache.events || [], cache.zone),
         loadedRange: cache.loadedRange || null,
+        timeRange: cache.timeRange || cache.loadedRange || null,
         eventsKnown: cache.loadedRange || null,
         entries: cache.entries || [],
         recent: { list: cache.recent || [], loading: false, error: null },
@@ -1260,6 +1272,7 @@ export const useStore = create((set, get) => {
         eventErrors: {},
         loadingEvents: false,
         loadedRange: null,
+        timeRange: null,
         eventsKnown: null,
         tasks: {},
         doneTasks: { key: null, list: [], loading: false },
@@ -1510,7 +1523,7 @@ export const useStore = create((set, get) => {
      * `fresh`. The coming days always come along for the reminders (lib/loadedSpan.js withSoon): they
      * are in `events` too, outside `loadedRange` when they don't touch what is shown.
      */
-    async loadEvents({ quiet = false, ahead = false, fresh = false } = {}) {
+    async loadEvents({ quiet = false, ahead: further = false, fresh = false } = {}) {
       const { calendars } = get();
       // No calendars to wait for (the list failed to load): show the planned tasks anyway.
       if (!calendars.length) {
@@ -1518,17 +1531,19 @@ export const useStore = create((set, get) => {
         if (get().calError) set({ loadedRange: { from: new Date(-8.64e15), to: new Date(8.64e15) } });
         return;
       }
-      const r = range(ahead);
+      const r = range(further, EVENT_AHEAD_WEEKS);
       const { from, to, soon } = withSoon(addDays(r.start, -1), addDays(r.end, 1), new Date());
       if (!quiet) set({ loadingEvents: true });
       const ticket = eventsGuard.begin();
+      // Its answer is dropped now (superseded): this load asks for the weeks around again.
+      if (!further) ahead = null;
       // Every calendar of every account loads (pc-shell, as the phone): the calendar's filter only chooses what shows.
       const stretch = (a, b) => Promise.all(calendars.map((c) => api.google.events(c.id, a, b).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
       const [results, soonResults] = await Promise.all([stretch(from, to), soon ? stretch(soon.from, soon.to) : []]);
       const verdict = eventsGuard.verdict(ticket);
       // A newer load answers instead; after a write here, this answer may miss it: load once more.
       if (verdict === 'superseded') return;
-      if (verdict === 'outdated') return get().loadEvents({ quiet, ahead, fresh });
+      if (verdict === 'outdated') return get().loadEvents({ quiet, ahead: further, fresh });
       const events = [];
       const eventErrors = {};
       for (const res of results) {
@@ -1540,7 +1555,7 @@ export const useStore = create((set, get) => {
       const span = spanAfter(from, to, fresh);
       // Nothing answered (offline, Google is down): the planned tasks show, but these days' events are not known.
       const answered = results.some((res) => !res.error);
-      const eventsKnown = !answered ? get().eventsKnown : fresh ? { from, to } : loadedSpan(get().eventsKnown, from, to);
+      const eventsKnown = !answered ? get().eventsKnown : fresh ? { from, to } : loadedSpan(get().eventsKnown, from, to, EVENT_DAYS);
       const key = (e) => `${e.calId}|${e.id}`;
       let all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key });
       if (soon) {
@@ -1555,6 +1570,8 @@ export const useStore = create((set, get) => {
       }
       set({ events: withQueuedEvents(all, get().events), eventErrors, loadingEvents: false, loadedRange: span, eventsKnown });
       triedAt.events = Date.now();
+      // Not after its own answer, nor without one: that would ask again and again.
+      if (!further && answered) loadAhead();
     },
 
     eventWrite: async (fn) => {
@@ -3408,9 +3425,13 @@ export const useStore = create((set, get) => {
     /** The projects whose time account must sign in again: what they showed stays, with the reason. */
     expiredTime: (service) => get().settings.projects.filter((p) => { const x = service === 'toggl' ? p.toggl : p.time; return x && !accountConnected(get().accounts, service, acctOf(x)) && accountExpired(get().accounts, service, acctOf(x)); }),
     async loadTime({ ahead = false, fresh = false } = {}) {
+      const r = range(ahead);
+      const same = sessionGate.mark();
       const toggl = get().loadToggl({ ahead, fresh });
       await get().loadNotionTime({ ahead, fresh });
       await toggl;
+      // A project that failed is asked again when these weeks are shown again.
+      if (same() && !Object.keys(get().timeErrors).length) set({ timeRange: timeSpanAfter(dayStart(addDays(r.start, -1)), dayStart(addDays(r.end, 1)), fresh) });
     },
     async loadNotionTime({ ahead = false, fresh = false } = {}) {
       const projects = get().timeProjects();
@@ -3461,7 +3482,7 @@ export const useStore = create((set, get) => {
       dropStale(recentlyStopped);
       const { entries, stoppedElsewhere } = reconcileEntries({ loaded: entryEdits.apply(withQueued('notion', justSent.keep(loaded, previous), previous), startedAt), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       // The entries of the weeks loaded before stay (never an old running timer).
-      set({ entries: mergeLoaded(previous, entries, from, to, spanAfter(from, to, fresh), { keep: (e) => !e.running }), timeErrors });
+      set({ entries: mergeLoaded(previous, entries, from, to, timeSpanAfter(from, to, fresh), { keep: (e) => !e.running }), timeErrors });
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
@@ -3550,7 +3571,7 @@ export const useStore = create((set, get) => {
             // timer at a time: another one running means the one shown was stopped.
             const mine = entries.filter((e) => (e.acct || '0') === res.acct);
             const now = togglEdits.apply(res.entries, res.askedAt, { acct: res.acct, from: res.from, to });
-            const kept = mergeLoaded(mine, now, from, to, spanAfter(from, to, fresh), { always: (e) => e.running && !now.some((x) => x.running) });
+            const kept = mergeLoaded(mine, now, from, to, timeSpanAfter(from, to, fresh), { always: (e) => e.running && !now.some((x) => x.running) });
             entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...kept];
           }
         }

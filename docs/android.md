@@ -31,8 +31,11 @@ Google account, and the two synced documents.
 - **Loading:** the whole month around what is shown (from the week before to the week after) is
   loaded from Google Calendar, Notion and ClickUp in parallel, so switching between day, 3 days,
   week and month, or moving inside that stretch, shows what is loaded at once without a new load.
-  Weeks loaded before stay next to it (up to 120 days) and the weeks beyond load before a swipe
-  reaches them (`LoadedSpan`, spec section 6).
+  Weeks loaded before stay next to it (up to 400 days of events, 120 of tracked time), and the events of
+  the three months before and after load in the background (`LoadedSpan`, spec section 6). Scrolling on
+  asks Google for the missing events only (`PlannerRepository.loadStretch`), beside a refresh that may
+  be running; the tracked time follows on its own (`loadTime`). Weeks read more than five minutes ago, or
+  before a change elsewhere, show at once and are read again when they are scrolled to.
   A source that fails keeps its last good data and shows its own error above the calendar. The
   screen refreshes every 60 seconds while it is open, and on pull to refresh. The refresh
   indicator only shows for a pull and for the load when the app opens, not for the refreshes in

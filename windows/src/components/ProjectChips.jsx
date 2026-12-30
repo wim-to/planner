@@ -11,6 +11,7 @@ import { useDuration, useT } from "./ui.jsx";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { chipToPlan, weekGoals } from "../lib/weekGoal.js";
 import { filterHidden, projectKey } from "../lib/drawerFilter.js";
+import { inBoth } from "../lib/loadedSpan.js";
 
 /** The length of project time made by dropping a chip (android NewKinds.DEFAULT_MINUTES). */
 export const CHIP_MINUTES = 60;
@@ -22,7 +23,8 @@ function useWeekGoalRows() {
     const entries = useStore((s) => s.entries);
     const toggl = useStore((s) => s.togglEntries);
     const events = useStore((s) => s.events);
-    const loaded = useStore((s) => s.loadedRange);
+    const eventsLoaded = useStore((s) => s.loadedRange);
+    const timeLoaded = useStore((s) => s.timeRange);
     // Once a minute is enough for what is left to plan.
     const minute = useStore((s) => Math.floor(s.now / 60000));
     return useMemo(() => {
@@ -33,8 +35,8 @@ function useWeekGoalRows() {
                 .columns.filter((c) => c.projectId)
                 .map((c) => [c.projectId, c.minutes]),
         );
-        return weekGoals({ projects, minutes, events, period: { kind: "week" }, from, to, now, loaded }).rows;
-    }, [projects, weekStart, entries, toggl, events, loaded, minute]);
+        return weekGoals({ projects, minutes, events, period: { kind: "week" }, from, to, now, loaded: inBoth(eventsLoaded, timeLoaded) }).rows;
+    }, [projects, weekStart, entries, toggl, events, eventsLoaded, timeLoaded, minute]);
 }
 
 /** `only`: the id of the project the list is narrowed to, or null; `onOnly` changes it. */

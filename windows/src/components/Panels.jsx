@@ -27,6 +27,7 @@ import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
 import { WeatherTag } from "./WeatherLine.jsx";
 import { eventHasWeather } from "../lib/weather.js";
+import { inBoth } from "../lib/loadedSpan.js";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
 import { searchState } from "../lib/emptyStates.js";
@@ -214,7 +215,8 @@ function SlotGoalBar({ projectName, when }) {
     const events = useStore((s) => s.events);
     const entries = useStore((s) => s.entries);
     const toggl = useStore((s) => s.togglEntries);
-    const loaded = useStore((s) => s.loadedRange);
+    const eventsLoaded = useStore((s) => s.loadedRange);
+    const timeLoaded = useStore((s) => s.timeRange);
     const now = new Date(useStore((s) => s.now));
     const project = projects.find((p) => p.name === projectName);
     if (!project || !(when.start instanceof Date) || !(when.end instanceof Date)) return null;
@@ -223,7 +225,7 @@ function SlotGoalBar({ projectName, when }) {
         timeColumns({ entries: [...entries, ...toggl], projects, from, to, now }).columns.find(
             (c) => c.projectId === project.id,
         )?.minutes || 0;
-    const g = slotBar({ project, projects, tracked, events, start: when.start, end: when.end, from, to, now, loaded });
+    const g = slotBar({ project, projects, tracked, events, start: when.start, end: when.end, from, to, now, loaded: inBoth(eventsLoaded, timeLoaded) });
     if (!g || g.goal <= 0) return null;
     const parts = [
         ["tracked", g.tracked, "shell.goalTracked"],

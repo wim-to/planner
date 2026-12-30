@@ -737,10 +737,12 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   or Planning (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
   The 60 s poll and Vernieuwen reload the current window (Android: every 5 minutes while open, the routines with it,
   since push messages from the Planner server bring changes made elsewhere at once; Wim, 2026-12-16). What was loaded before stays next to
-  the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
-  from the new window, so going back to a week seen before shows it at once. When the shown days
-  come within a week of the edge of what is loaded, the window two weeks further either way is
-  loaded meanwhile, so the next swipe or step never lands on days that still have to load. Start,
+  the new window (Wim, 2026-12-03, every platform): up to 400 days of events and 120 days of tracked time,
+  cut on the side away from the new window, so going back to a week seen before shows it at once. The events of
+  the three months before and after are loaded in the background and filled up again when less than
+  46 days of them are left (Wim, 2026-12-30), so scrolling lands on days that are there. Beyond those, the events of the
+  shown days are asked for on their own and wait for no other service. Tracked time loads two weeks further either way when the
+  shown days come within a week of its edge. Start,
   sign-in, Vernieuwen and a change of calendars or projects keep only the new window.
 - **Links in long texts** (Wim, 2026-12-07, every platform): an event's description and a Google
   task's notes show their web addresses (`https://…` and `www.…`, the latter opened as https) as

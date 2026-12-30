@@ -101,7 +101,9 @@ test('the shown weeks touch the coming days: one question for both', async () =>
   await reset();
   asked.length = 0;
   await jump(0, { fresh: true });
-  assert.equal(new Set(asked.map(String)).size, 1);
+  // The months around, loaded ahead in the background, are a question of their own.
+  const shown = asked.filter(([from, to]) => to - from < 100 * 86400000);
+  assert.equal(new Set(shown.map(String)).size, 1);
   assert.ok(s().loadedRange.to >= addDays(today, 15));
 });
 
