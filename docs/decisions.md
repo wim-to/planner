@@ -2,8 +2,7 @@
 
 ## 2026-12-30: The widgets follow the new calendar
 
-- Found in a review of all nine widgets (Wim). Dag, Week and Maand draw a planned task or routine as an outline and an appointment or time
-  slot filled, as the app has done since 2026-12-18; the widgets drew them alike.
+- Found in a review of all nine widgets (Wim).
 - Maand and Nu's "Volgende" show planned routines as routines, as the app's Maand does. Before, the routine's calendar event showed there
   as an ordinary appointment. Both get the Categorieën choice.
 - Maand shows titles where two or more fit under a day's number, as many as fit, and ends with "+N". Before, at most three, and what
@@ -12,6 +11,17 @@
 - A bar of the week in Tijd opens Tijd: the calendar it opened no longer shows tracked time.
 - Emulator run `gallery` pictures every widget in many sizes without a launcher (`WidgetGalleryActivity`, debug builds only). It showed
   that removing any widget crashed Planner in the background.
+
+## 2026-12-30: Planned tasks and routines are filled like appointments
+
+- Since the hours became soft blocks, the outline of tasks and routines was the hardest line on the screen, and Wim found it harsh.
+  In Material 3 an outlined card has the most emphasis and a filled one the least, so a task looked louder than an appointment.
+- Wim chose from four looks: the same fill as an appointment, with the icon as the only difference. A half-strength fill nearly vanished on
+  the tinted background above the hours, a thinner line stayed a line, and a neutral grey block lost the project's colour.
+- This replaces "outlined in every phone view" (2026-12-18), the dashed line on the PC and the website, and the rule that a task drops
+  its tick where the title needs the room (2026-12-29): with one fill for all, the icon has to be there. It takes about two letters of
+  a title in Week and Maand on a phone.
+- The Day and Month widgets show the icons too, and the Day widget gives a routine its own colour instead of grey.
 
 ## 2026-12-30: Events load ahead of the scrolling, and wait for nothing else
 
