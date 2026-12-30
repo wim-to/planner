@@ -75,22 +75,30 @@ class NextComplication : SuspendingComplicationDataSourceService() {
         val now = System.currentTimeMillis()
         val snap = WatchStore.current(this)
         val next = snap?.let { WatchView.next(it, now) } ?: return NoDataComplicationData()
-        return data(request.complicationType, next.title, next.start, next.place, PhoneLook.clock(next.start, snap))
+        val ctx = PhoneLook.context(this, snap)
+        val zone = ZoneId.systemDefault()
+        val day = WatchView.nextDay(next.start, now, zone, PhoneLook.locale(ctx), ctx.getString(R.string.tomorrow))
+        val weekday = day?.let { WatchView.weekday(next.start, zone, PhoneLook.locale(ctx)) }
+        return data(request.complicationType, next.title.ifBlank { ctx.getString(R.string.no_title) }, next.key, next.place, PhoneLook.clock(next.start, snap), day, weekday)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? {
         val start = System.currentTimeMillis() + 3_600_000
-        return data(type, getString(R.string.tile_next), start, null, PhoneLook.clock(start, null))
+        return data(type, getString(R.string.tile_next), null, null, PhoneLook.clock(start, null), null, null)
     }
 
-    /** [time]: the start in the phone's clock format. */
-    private fun data(type: ComplicationType, title: String, start: Long, place: String?, time: String): ComplicationData {
-        val tap = Surfaces.open(this, MainActivity.SCREEN_CALENDAR, code = 11)
+    /**
+     * [time]: the start in the phone's clock format. On another day than today a time alone reads as
+     * today's: the long text then starts with the [day], the short one has the [weekday] over the time.
+     */
+    private fun data(type: ComplicationType, title: String, key: String?, place: String?, time: String, day: String?, weekday: String?): ComplicationData {
+        val tap = Surfaces.open(this, key?.let { MainActivity.event(it) } ?: MainActivity.SCREEN_CALENDAR, code = 11)
+        val whole = plain(listOfNotNull(day, time, title).joinToString(" "))
         return when (type) {
-            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain("$time $title"), plain(title))
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(whole, whole)
                 .setTitle(place?.let { plain(it) }).setMonochromaticImage(image(R.drawable.ic_notify_event)).setTapAction(tap).build()
-            else -> ShortTextComplicationData.Builder(plain(time), plain(title))
-                .setTitle(plain(title)).setMonochromaticImage(image(R.drawable.ic_notify_event)).setTapAction(tap).build()
+            else -> ShortTextComplicationData.Builder(plain(time), whole)
+                .setTitle(plain(weekday ?: title)).setMonochromaticImage(image(R.drawable.ic_notify_event)).setTapAction(tap).build()
         }
     }
 }

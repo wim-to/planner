@@ -1,5 +1,14 @@
 # Technical decisions
 
+## 2026-12-30: The watch after the new calendar
+
+- **A whole day is a 32dp line on the watch.** Wim found all-day events too tall. They were meant to be 48dp since 2026-12-29, but Wear's
+  card keeps its own least height of 64dp whatever least height it is given, so nothing had changed on screen. A button with a set height
+  does it, as Material's compact button is 32dp. That is under the 48dp advised for a touch target; the line is as wide as the screen, and a
+  taller one was exactly the complaint. Whole-day tasks and routines follow, so a day's lines are alike.
+- **The next appointment names its day.** The tile and complication showed "08:30" in the evening for tomorrow's appointment.
+- **The watch drops what has passed by itself.** The phone does so when it sends, but out of its reach yesterday stayed on the watch.
+
 ## 2026-12-30: Events load ahead of the scrolling, and wait for nothing else
 
 - Items took about three seconds to appear while scrolling the phone's calendar (Wim). Every new month started a whole refresh, and its events

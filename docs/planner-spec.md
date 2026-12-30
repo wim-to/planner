@@ -2258,6 +2258,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
   An invitation's page on the watch has Ja / Nee / Misschien (your answer chosen); a tap asks
   "Antwoord versturen?" as on the phone, then the phone sends it (Google mails the organizer).
+  The next appointment (tile and complication) names its day when that is not today ("Morgen · 08:30–09:00"; the short complication has the
+  weekday over the time), and a tap opens that appointment. An appointment's page names all its days ("ma 7 dec – do 10 dec"). Signed out,
+  every tile says "Open Planner op je telefoon". Out of the phone's reach the watch itself leaves out days that have passed, today's
+  ended appointments and yesterday's worked time (2026-12-30).
   Kalender shows today and the next six days; Tijd also shows this week's logged time, only when the
   phone has the whole week loaded (Wim, 2026-12-09).
   New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of

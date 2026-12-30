@@ -28,7 +28,7 @@ seed() {
   adb shell am start -W -n $DEMO ${1:+--es data $1} > /dev/null
   sleep 2
 }
-# open [screen]: the app on a screen (calendar, tasks, time, timer, start, filter, task/<id>, item/<key>).
+# open [screen]: the app on a screen (calendar, tasks, routines, time, timer, start, filter, task/<id>, item/<key>, routine/<key>).
 open() {
   adb shell am start -W -n $MAIN ${1:+--es screen $1} > /dev/null
   sleep 4
@@ -46,7 +46,9 @@ for theme in round; do
   seed
   # The first start after installing shows the system's "Starting…" for a while: wait it out.
   open calendar; sleep 15
-  open calendar;  shot calendar; up; shot calendar-scrolled
+  open calendar;  shot calendar; up; shot calendar-scrolled; up; shot calendar-scrolled-2; up; shot calendar-scrolled-3
+  open routines;  shot routines; up; shot routines-scrolled
+  open routine/r1; shot routine
   open tasks;     shot tasks; up; shot tasks-scrolled
   open time;      shot time; up; shot time-scrolled
   open timer;     shot timer
@@ -55,6 +57,7 @@ for theme in round; do
   open item/ev:lunch;   shot item-place; up; shot item-place-scrolled
   open item/ev:roadmap; shot item-invite; up; shot item-invite-scrolled
   open item/ev:slot;    shot item-slot
+  open item/ev:vakantie; shot item-whole-days
   open tasks;     up; up; up; up; shot tasks-end
   open filter;    shot filter; up; shot filter-scrolled
   # The tiles as Wear OS shows them, with the icon it draws on top itself (manifest, android:icon).
@@ -67,6 +70,14 @@ for theme in round; do
     adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index "${index:-0}"
     sleep 8
     shot "$(echo "$tile" | tr '[:upper:]' '[:lower:]')"
+  done
+  # Signed out, every tile says to open Planner on the phone.
+  FLOW=tiles-signedout
+  seed signedout
+  for index in 0 1 2 3; do
+    adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index $index > /dev/null
+    sleep 6
+    shot "$index"
   done
   FLOW=idle
   seed idle

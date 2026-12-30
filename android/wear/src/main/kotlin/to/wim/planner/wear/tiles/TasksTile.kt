@@ -29,10 +29,11 @@ class TasksTile : Material3TileService(defaultColorScheme = tileColors) {
         val ctx = PhoneLook.context(this@TasksTile, snap)
         val tasks = snap?.let { WatchView.todayTasks(it, ZoneId.systemDefault(), System.currentTimeMillis()) }.orEmpty()
         val layout = primaryLayout(
-            titleSlot = { text(ctx.resources.getQuantityString(R.plurals.tasks_today, tasks.size, tasks.size).layoutString) },
+            // A count only when there is something to count.
+            titleSlot = { text((if (tasks.isEmpty()) ctx.getString(R.string.tile_tasks) else ctx.resources.getQuantityString(R.plurals.tasks_today, tasks.size, tasks.size)).layoutString) },
             mainSlot = {
                 if (tasks.isEmpty()) {
-                    text(ctx.getString(if (snap == null) R.string.open_phone else R.string.no_tasks).layoutString, maxLines = 3)
+                    text(ctx.getString(if (snap == null || !snap.signedIn) R.string.open_phone else R.string.no_tasks).layoutString, maxLines = 3)
                 } else {
                     val shown = tasks.take(rows())
                     stack(

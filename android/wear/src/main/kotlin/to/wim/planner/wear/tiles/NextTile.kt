@@ -1,6 +1,7 @@
 package to.wim.planner.wear.tiles
 
 import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.material3.CardDefaults.filledTonalCardColors
 import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.Typography
 import androidx.wear.protolayout.material3.icon
@@ -14,6 +15,7 @@ import androidx.wear.protolayout.types.layoutString
 import androidx.wear.tiles.Material3TileService
 import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
+import java.time.ZoneId
 import to.wim.planner.wear.MainActivity
 import to.wim.planner.wear.PhoneLook
 import to.wim.planner.wear.ui.tileColors
@@ -33,18 +35,22 @@ class NextTile : Material3TileService(defaultColorScheme = tileColors) {
             titleSlot = { text(ctx.getString(R.string.next).layoutString) },
             mainSlot = {
                 if (next == null) {
-                    text(ctx.getString(if (snap == null) R.string.open_phone else R.string.nothing_planned).layoutString, maxLines = 3)
+                    text(ctx.getString(if (snap == null || !snap.signedIn) R.string.open_phone else R.string.nothing_planned).layoutString, maxLines = 3)
                 } else {
                     // As the phone's widgets: the time as a range, "Nu" while it is going on.
                     // One of a day or longer: only when it starts.
                     val range = if (DayPart.long(next.start, next.end)) ctx.getString(R.string.time_from, PhoneLook.clock(next.start, snap)) else PhoneLook.range(next.start, next.end, snap)
-                    val time = if (WatchView.ongoing(next, now)) ctx.getString(R.string.now) + " · " + range else range
+                    // On another day that day first: "Morgen · 08:30–09:00".
+                    val day = if (WatchView.ongoing(next, now)) ctx.getString(R.string.now) else WatchView.nextDay(next.start, now, ZoneId.systemDefault(), PhoneLook.locale(ctx), ctx.getString(R.string.tomorrow))
+                    val time = listOfNotNull(day, range).joinToString(" · ")
                     val where = next.place ?: if (next.call) ctx.getString(R.string.video_call) else null
                     titleCard(
-                        onClick = ctx.open("event", MainActivity.SCREEN_CALENDAR),
+                        // The appointment itself, or Kalender when the watch no longer has it.
+                        onClick = ctx.open("event", MainActivity.event(next.key)),
                         title = { text(next.title.ifBlank { ctx.getString(R.string.no_title) }.layoutString, maxLines = 2) },
                         content = { text(listOfNotNull(time, where).joinToString("\n").layoutString, typography = Typography.BODY_SMALL, maxLines = 2) },
                         height = expand(),
+                        colors = filledTonalCardColors(),
                     )
                 }
             },
