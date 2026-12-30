@@ -1784,7 +1784,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
   them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until
   the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
-  (every platform) "+N" counts all that is left out on that day. An event of several days makes room only on the days that are too full; its bar goes on beside them, so no day says "+N" while it has room (Wim, 2026-12-30; the all-day row of Week and 3 dagen too). In the **Planning** and
+  (every platform) "+N" counts all that is left out on that day. One-day items make room before a bar over several days, which would look wrong gone on one of its days; only where the bars alone are too many one makes room, on the full days only, so no day says "+N" while it has room (Wim, 2026-12-30; the all-day row of Week and 3 dagen too). In the **Planning** and
   **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts) and
   only as far as it takes to see the first appointment, task or routine, so a taller widget never folds more than a lower
   one that shows it (Wim, 2026-12-30); with none in reach (today's are over, the next too far down) every all-day event

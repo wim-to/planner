@@ -48,8 +48,9 @@ export function itemsShown(count, fit) {
  * with a time. [folds]: what makes room first
  * on a day with too much (all-day events; Wim, 2026-12-29): one line less at a time, the last in the order
  * first, until the rest fits or one is left. Only then do the others fold.
- * An item makes room only on the days that are too full, and its bar goes on beside them: one busy Sunday
- * took a week-long event off the whole week, with "+1 more" on days with room (Wim, 2026-12-30). A line left
+ * The one-day items make room before a bar does: a long event that is gone on one of its days looks wrong
+ * (Wim, 2026-12-30). Only where the bars alone are too many one makes room, on the days that are too full, and
+ * goes on beside them, so no day says "+1 more" while it has room. A line left
  * free above a bar is used only by what would not fit otherwise.
  * Returns { bars: [{ item, first, last, line }], hidden: [n per day], moreLine: [line per day] }.
  */
@@ -68,6 +69,7 @@ export function weekLayout(days, fit, key, { compare = () => 0, whole = () => tr
   // With times: by their first day, then as [compare] says (it only knows the clock's time).
   const day = (s) => (whole(s.item) ? 0 : s.first);
   const sorted = [...spans.values()].sort((a, b) => group(a) - group(b) || day(a) - day(b) || compare(a.item, b.item));
+  const single = new Set(sorted.filter((s) => s.first === s.last).map((s) => s.item));
   // Per day, which of [sorted] made room there.
   const out = Array.from({ length: n }, () => new Set());
   // The lines for items: "+N more" takes one too.
@@ -100,8 +102,10 @@ export function weekLayout(days, fit, key, { compare = () => 0, whole = () => tr
     const full = on.findIndex((list, c) => list.length > 0 && list.length > room(c));
     const low = on.findIndex((list, c) => list.some((b) => b.line >= room(c)));
     if (full >= 0) {
-      const first = on[full].filter((b) => folds(b.item));
-      out[full].add((first.length > 1 ? first : on[full]).at(-1).item);
+      // All-day items of that one day first, down to one all-day line; then what comes last. The bars stay longest.
+      const allDay = on[full].filter((b) => folds(b.item));
+      const first = allDay.length > 1 ? allDay.filter((b) => single.has(b.item)) : [];
+      out[full].add((first.length ? first : on[full]).at(-1).item);
     } else if (low >= 0) {
       out[low].add(on[low].reduce((a, b) => (b.line > a.line ? b : a)).item);
     } else {

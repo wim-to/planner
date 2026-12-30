@@ -6,8 +6,10 @@
   at the very bottom, so a tall widget showed "+1" while a lower one showed every all-day event. Now they stop folding once the first
   appointment, task or routine shows: the rest is a scroll away, and more room never means more folding.
 - The estimated line height follows what a phone really draws (1.45 times the text size, was 1.2), so that first appointment isn't cut off.
-- In Maand and the all-day row (every platform) a long event makes room per day. It went on all its days before, so one full Sunday put
-  "+1 more" on the whole week, with room under it. Its bar is now cut around the full day, as at the edge of a week.
+- In Maand and the all-day row (every platform) a full day counts for itself. It went on all its days before, so one full Sunday put
+  "+1 more" on the whole week, with room under it. Cutting the bar around the full day was tried and dropped the same day: a long
+  event that is gone on one of its days looks wrong (Wim). So the full day's own items go into "+N", and a bar is cut only where
+  the bars alone are too many.
 - Bars over several days go above the one-day items there, an exception to the order of the calendars (Wim). That order alone put a
   birthday above a week-long event, with an empty line on the other six days. It still holds within the bars and within the rest.
 

@@ -121,14 +121,17 @@ test('one full day takes no long event off the days with room (Wim, 2026-12-30)'
   const order = { compare: (x, y) => x.localeCompare(y), whole: allDay, folds: allDay };
   const long = ['a1', 'a2'];
   const week = (fit, full) => weekLayout([1, 3, 0, 1, 1, 1, 1].map((k, c) => [...long, ...Array.from({ length: c === full ? 5 : k }, (_, i) => `m${c}${i}`)]), fit, (x) => x, order);
-  // The last day is full.
+  // The last day is full: its one-day items make room, the bars stay whole.
   const end = week(6, 6);
   assert.deepEqual(end.hidden, [0, 0, 0, 0, 0, 0, 2]);
-  assert.deepEqual(end.bars.filter((b) => allDay(b.item)).map((b) => [b.item, b.first, b.last, b.line]), [['a1', 0, 6, 0], ['a2', 0, 5, 1]]);
-  // A day in the middle: the bar goes on after it.
-  const middle = week(6, 3);
-  assert.deepEqual(middle.hidden, [0, 0, 0, 2, 0, 0, 0]);
-  assert.deepEqual(middle.bars.filter((b) => b.item === 'a2').map((b) => [b.first, b.last, b.line]), [[0, 2, 1], [4, 6, 1]]);
+  assert.deepEqual(end.bars.filter((b) => allDay(b.item)).map((b) => [b.item, b.first, b.last, b.line]), [['a1', 0, 6, 0], ['a2', 0, 6, 1]]);
+  assert.deepEqual(end.bars.filter((b) => b.first === 6).map((b) => b.item), ['m60', 'm61', 'm62']);
+  // Too many bars on a day in the middle: the last makes room there only, and goes on after it.
+  const many = weekLayout([['a1', 'a2'], ['a1', 'a2'], ['a1', 'a2', 'b', 'c'], ['a1', 'a2', 'b', 'c'], ['a1', 'a2']], 3, (x) => x, order);
+  assert.deepEqual(many.hidden, [0, 0, 2, 2, 0]);
+  assert.deepEqual(many.bars.map((b) => [b.item, b.first, b.last, b.line]), [['a1', 0, 4, 0], ['a2', 0, 4, 1]]);
+  const cut = weekLayout([['a1'], ['a1', 'a0'], ['a0', 'a1'], ['a1']], 1, (x) => x, order);
+  assert.deepEqual(cut.bars.map((b) => [b.item, b.first, b.last]), [['a1', 0, 0], ['a1', 3, 3]]);
 });
 
 test('a bar that its neighbours push too low takes the free line above it', () => {

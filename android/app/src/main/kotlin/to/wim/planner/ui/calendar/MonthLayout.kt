@@ -25,8 +25,9 @@ object MonthLayout {
      * [fit]: the lines a day has room for. [folds]: what makes room first on a day with too much (all-day
      * events; Wim, 2026-12-29): one line less at a time, the last in the order first, until the rest fits or one is left. Only then
      * do the others fold.
-     * An item makes room only on the days that are too full, and its bar goes on beside them: one busy Sunday took a
-     * week-long event off the whole week, with "+1 more" on days with room (Wim, 2026-12-30). A line left free above a
+     * The one-day items make room before a bar does: a long event that is gone on one of its days looks wrong (Wim,
+     * 2026-12-30). Only where the bars alone are too many one makes room, on the days that are too full, and goes on
+     * beside them, so no day says "+1 more" while it has room. A line left free above a
      * bar is used only by what would not fit otherwise.
      */
     fun <T> week(days: List<List<T>>, fit: Int, key: (T) -> String, order: Comparator<T>, folds: (T) -> Boolean = { false }, whole: (T) -> Boolean = { true }): Week<T> {
@@ -68,7 +69,12 @@ object MonthLayout {
             val full = (0 until n).firstOrNull { on[it].isNotEmpty() && on[it].size > room(it) }
             val low = (0 until n).firstOrNull { c -> on[c].any { (_, b) -> b.line >= room(c) } }
             when {
-                full != null -> out[full] += (on[full].filter { (_, b) -> folds(b.item) }.takeIf { it.size > 1 } ?: on[full]).last().first
+                // All-day items of that one day first, down to one all-day line; then what comes last. The bars stay longest.
+                full != null -> {
+                    val allDay = on[full].filter { (_, b) -> folds(b.item) }
+                    val first = if (allDay.size > 1) allDay.filter { (i, _) -> sorted[i].first == sorted[i].last } else emptyList()
+                    out[full] += first.ifEmpty { on[full] }.last().first
+                }
                 low != null -> out[low] += on[low].maxBy { (_, b) -> b.line }.first
                 else -> return Week(
                     placed.map { it.second },

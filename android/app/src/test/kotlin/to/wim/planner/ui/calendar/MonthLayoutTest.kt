@@ -64,14 +64,15 @@ class MonthLayoutTest {
     @Test
     fun `one full day takes no long event off the days with room (Wim, 2026-12-30)`() {
         fun layout(full: Int) = folding(listOf(1, 3, 0, 1, 1, 1, 1).mapIndexed { c, k -> listOf("a1", "a2") + List(if (c == full) 5 else k) { "m$c$it" } }, 6)
-        // The last day is full.
+        // The last day is full: its one-day items make room, the bars stay whole.
         val end = layout(6)
         assertEquals(listOf(0, 0, 0, 0, 0, 0, 2), end.hidden.toList())
-        assertEquals(listOf(MonthLayout.Bar("a1", 0, 6, 0), MonthLayout.Bar("a2", 0, 5, 1)), end.bars.filter { it.item.startsWith("a") })
-        // A day in the middle: the bar goes on after it.
-        val middle = layout(3)
-        assertEquals(listOf(0, 0, 0, 2, 0, 0, 0), middle.hidden.toList())
-        assertEquals(listOf(MonthLayout.Bar("a2", 0, 2, 1), MonthLayout.Bar("a2", 4, 6, 1)), middle.bars.filter { it.item == "a2" })
+        assertEquals(listOf(MonthLayout.Bar("a1", 0, 6, 0), MonthLayout.Bar("a2", 0, 6, 1)), end.bars.filter { it.item.startsWith("a") })
+        assertEquals(listOf("m60", "m61", "m62"), end.bars.filter { it.first == 6 }.map { it.item })
+        // Too many bars on the days in the middle: they make room there only, and go on beside them.
+        val cut = folding(listOf(listOf("a1"), listOf("a1", "a0"), listOf("a0", "a1"), listOf("a1")), 1)
+        assertEquals(listOf(MonthLayout.Bar("a1", 0, 0, 0), MonthLayout.Bar("a1", 3, 3, 0)), cut.bars)
+        assertEquals(listOf(0, 2, 2, 0), cut.hidden.toList())
     }
 
     @Test
