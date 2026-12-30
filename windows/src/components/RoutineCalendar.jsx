@@ -145,8 +145,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
   return (
     <div
       ref={ref}
-      // Drawn as a planned task (Wim, 2026-12-14): dashed.
-      className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${calendarSettled(m.state) ? 'settled' : ''}`}
+      className={`block routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${calendarSettled(m.state) ? 'settled' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
         height,
@@ -209,7 +208,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
       {ctx.menu}
       <button
         type="button"
-        className={`${className} planned routine-chip${calendarSettled(m.state) ? ' settled' : ''}`}
+        className={`${className} routine-chip${calendarSettled(m.state) ? ' settled' : ''}`}
         style={{ '--c': color }}
         aria-label={momentLabel(m, t)}
         onContextMenu={ctx.props.onContextMenu}
