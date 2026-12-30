@@ -501,13 +501,13 @@
     <string name="widget_tasks_name">Taken</string>
     <string name="widget_tasks_description">Open taken, met een startknop</string>
     <string name="widget_week_name">Week</string>
-    <string name="widget_week_description">De komende zeven dagen in één oogopslag</string>
+    <string name="widget_week_description">Deze week in één oogopslag</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Alles wat eraan komt, per dag</string>
     <string name="widget_overview_name">Agenda en taken</string>
-    <string name="widget_overview_description">De agenda van vandaag en de taken die vandaag af moeten</string>
+    <string name="widget_overview_description">Wat eraan komt, en de taken voor vandaag</string>
     <string name="widget_day_name">Dag</string>
-    <string name="widget_day_description">Vandaag als tijdlijn, met je gewerkte tijd</string>
+    <string name="widget_day_description">Vandaag als tijdlijn</string>
     <string name="widget_now_name">Nu</string>
     <string name="widget_now_description">De lopende timer en wat volgt</string>
     <string name="widget_time_name">Tijd</string>

@@ -64,6 +64,18 @@ class AgendaTest {
     }
 
     @Test
+    fun `a planned routine is what comes next until it is done`() {
+        val i = input(listOf(CalEvent("work", "meet", "Overleg", start = at("14:00"), end = at("15:00"))), emptyList())
+        fun next(state: String): String? {
+            val sport = Agenda.routineItem(CalMoment("rt:1", day.toString(), Routine(name = "Sport"), "13:00", state, null), zone)
+            return Agenda.next(at("12:00"), i, membership(i), settings, zone) { days -> days.map { (d, items) -> d to if (d == day) items + sport else items } }?.key
+        }
+        assertEquals("routine:rt:1", next("planned"))
+        assertEquals("work|meet", next("done"))
+        assertEquals("work|meet", next("skipped"))
+    }
+
+    @Test
     fun `a night shows both times on its first day and its end on the next`() {
         val next = day.plusDays(1)
         assertNull(DayPart.of(at("22:00"), at("02:00", next), day, zone))

@@ -130,12 +130,14 @@ class WidgetConfigActivity : ComponentActivity() {
         /** Widgets without calendars: Taken and Tijd. */
         val PROJECTS_ONLY = setOf(TasksWidgetReceiver::class.java.name, TimerWidgetReceiver::class.java.name)
 
-        /** Widgets with the planned routines among their days: Planning, Agenda en taken, Dag and Week. */
+        /** Widgets with the planned routines among their days: all with a calendar. */
         val WITH_ROUTINES = setOf(
             PlanningWidgetReceiver::class.java.name,
             OverviewWidgetReceiver::class.java.name,
             TodayWidgetReceiver::class.java.name,
             WeekWidgetReceiver::class.java.name,
+            MonthWidgetReceiver::class.java.name,
+            NextWidgetReceiver::class.java.name,
         )
     }
 }

@@ -175,13 +175,25 @@ object Agenda {
         return items.filter { it !in gone }.map { if (it == all[keep - 1]) it.copy(more = gone.size) else it }
     }
 
+    /** How many days [next] looks through: today and tomorrow. */
+    const val NEXT_DAYS = 2
+
     /**
      * The next thing that has not ended yet (timed items only), for the "Volgende" widget. One of a day or
-     * longer counts until it starts: it would hide all that comes during it.
+     * longer counts until it starts: it would hide all that comes during it. [also] puts the planned routines in
+     * ([withRoutines]); one that is done or skipped doesn't come any more.
      */
-    fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
+    fun next(
+        now: Long,
+        input: ScheduleInput,
+        membership: Membership,
+        settings: PlannerSettings,
+        zone: ZoneId,
+        also: (List<Pair<LocalDate, List<AgendaItem>>>) -> List<Pair<LocalDate, List<AgendaItem>>> = { it },
+    ): AgendaItem? {
         val today = Dates.dayOf(now, zone)
-        return (0L..1L).asSequence().flatMap { day(today.plusDays(it), input, membership, settings, zone, today) }
+        return also((0L until NEXT_DAYS).map { today.plusDays(it) }.map { it to day(it, input, membership, settings, zone, today) }).flatMap { it.second }
+            .filter { it.routine == null || !TickMarks.moment(it.routine.state).done }
             .filter { !it.allDay && it.end > now && (it.start > now || !DayPart.long(it.start, it.end)) }.minByOrNull { it.start }
     }
 

@@ -503,13 +503,13 @@
     <string name="widget_tasks_name">Tasks</string>
     <string name="widget_tasks_description">Open tasks, with a play button</string>
     <string name="widget_week_name">Week</string>
-    <string name="widget_week_description">The coming seven days at a glance</string>
+    <string name="widget_week_description">This week at a glance</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Everything coming up, day by day</string>
     <string name="widget_overview_name">Agenda and tasks</string>
-    <string name="widget_overview_description">Today\'s agenda and the tasks due today</string>
+    <string name="widget_overview_description">What’s coming up, and the tasks due today</string>
     <string name="widget_day_name">Day</string>
-    <string name="widget_day_description">Today as a timeline, with the time you worked</string>
+    <string name="widget_day_description">Today as a timeline</string>
     <string name="widget_now_name">Now</string>
     <string name="widget_now_description">The running timer and what comes next</string>
     <string name="widget_time_name">Time</string>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A title in a day of the Maand widget. -->
+    <dimen name="widget_chip_text">9sp</dimen>
+</resources>

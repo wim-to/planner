@@ -317,6 +317,9 @@ switch on Android 12+ (device-only, off by default).
   keeps the briefcase. A form sheet's dismiss button is Annuleren; Sluiten only where the sheet has
   nothing to fill in. The Accounts tiles show the service's icon at full size (24dp), as the other
   settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
+- A widget keeps whole what it shows at every size (review of 2026-12-30). Under 150 dp wide the title is smaller, the date
+  shorter ("Wo 30") and nothing stands beside it; a button and a day's circle get as big as the room allows; Maand always
+  shows all its weeks. The line of now in Dag never crosses a title: over one, only its dot shows.
 - In the widgets a time slot and an appointment are told apart as in the app (Wim, 2026-12-08):
   the same icon before the title (list for a slot, people for a meeting, calendar for any other
   appointment) and a slot's bar or block in the same colour as an appointment (`WidgetLine.mark`, `WidgetLine.alpha`).

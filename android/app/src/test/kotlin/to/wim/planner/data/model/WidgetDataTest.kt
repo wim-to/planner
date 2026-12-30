@@ -43,6 +43,13 @@ class WidgetDataTest {
     }
 
     @Test
+    fun `a short block can grow until the next one starts, not under one beside it`() {
+        val blocks = WidgetData.blocks(listOf(item("kort", "09:00", "09:15"), item("ernaast", "09:05", "10:00"), item("later", "09:30", "10:00")), day, zone)
+        assertEquals(9 * 60 + 30, WidgetData.freeUntil(blocks.first { it.item.key == "kort" }, blocks))
+        assertEquals(24 * 60, WidgetData.freeUntil(blocks.first { it.item.key == "later" }, blocks))
+    }
+
+    @Test
     fun `an item from the day before is clipped to midnight`() {
         val a = AgendaItem("n", "n", at("22:00", day.minusDays(1)), at("02:00"), false, null)
         val b = WidgetData.blocks(listOf(a), day, zone).single()
@@ -259,5 +266,20 @@ class WidgetDataTest {
         val night = AgendaItem("n", "n", at("22:00", day.minusDays(1)), at("02:00"), false, null)
         val trip = AgendaItem("trip", "trip", at("19:30", day.minusDays(1)), at("19:00", day.plusDays(2)), false, null)
         assertEquals(180L, WidgetData.load(listOf(night, trip, item("a", "10:00", "11:00")), day, zone))
+    }
+
+    @Test
+    fun `a month day shows what fits and counts the rest on its last line, whole days first to go`() {
+        fun lines(items: List<AgendaItem>, n: Int) = WidgetData.monthLines(items, n).let { (shown, more) -> shown.map { it.key } + if (more > 0) listOf("+$more") else emptyList() }
+        val busy = listOf(whole("a"), whole("b"), whole("c"), item("m1", "09:00", "10:00"), item("m2", "11:00", "12:00"))
+        assertEquals(listOf("a", "b", "c", "m1", "m2"), lines(busy, 5))
+        assertEquals(listOf("a", "m1", "m2", "+2"), lines(busy, 4))
+        assertEquals(listOf("a", "m1", "+3"), lines(busy, 3))
+        assertEquals(listOf("a", "+4"), lines(busy, 2))
+        // Days with only the one kind use every line for it.
+        val calls = listOf(item("m1", "09:00", "10:00"), item("m2", "11:00", "12:00"), item("m3", "13:00", "14:00"), item("m4", "15:00", "16:00"))
+        assertEquals(listOf("m1", "m2", "+2"), lines(calls, 3))
+        assertEquals(listOf("a", "+2"), lines(busy.take(3), 2))
+        assertEquals(emptyList<AgendaItem>() to 5, WidgetData.monthLines(busy, 0))
     }
 }

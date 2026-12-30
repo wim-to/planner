@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-12-30: The widgets follow the new calendar
+
+- Found in a review of all nine widgets (Wim).
+- Maand and Nu's "Volgende" show planned routines as routines, as the app's Maand does. Before, the routine's calendar event showed there
+  as an ordinary appointment. Both get the Categorieën choice.
+- Maand shows titles where two or more fit under a day's number, as many as fit, and ends with "+N". Before, at most three, and what
+  didn't fit was left out without a sign.
+- Nu and Tijd show a running Toggl timer, with its stop. They said "Geen timer actief" while one ran. A Toggl timer still has no notification.
+- A bar of the week in Tijd opens Tijd: the calendar it opened no longer shows tracked time.
+- Glance draws nothing when a widget has more than about 500 parts, which happened to a full Maand at its largest size. A day's titles
+  are one layout of their own now (`MonthTitles`, `widget_month_day.xml`), at most six lines.
+- A short item in Dag is as high as its title where nothing follows at once, so 15 minutes has a name too.
+- Emulator run `gallery` pictures every widget in many sizes without a launcher (`WidgetGalleryActivity`, debug builds only). It showed
+  that removing any widget crashed Planner in the background.
+- The app makes a widget's picture on one thread at a time. After a change it did so on several, where Glance can copy the picture while it
+  is still being filled: 6 of about 530 pictures on the emulator were empty. That empty widget stayed on the home screen until the next
+  change, which may be part of "the Planning widget keeps disappearing" next to its weight (see "A widget's list stops before it gets too heavy").
+
 ## 2026-12-30: The watch after the new calendar
 
 - **A whole day is a 32dp line on the watch.** Wim found all-day events too tall. They were meant to be 48dp since 2026-12-29, but Wear's

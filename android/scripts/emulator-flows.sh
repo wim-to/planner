@@ -4,10 +4,11 @@
 # way a person does, checking what changes and keeping a screenshot of every step and a video of
 # the swipes. Run from the repository root with one emulator attached:
 #
-#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir] [calendar|widget]
+#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir] [calendar|widget|gallery]
 #
 # With "calendar" it stops after the calendar's own flows (about 10 minutes instead of an hour);
-# with "widget" it only looks at a full Planning widget (a few minutes).
+# with "widget" it only looks at a full Planning widget (a few minutes); with
+# "gallery" it only pictures every widget in many sizes (about 15 minutes).
 #
 # Results land in out-dir (default emulator-out): results.tsv, README.md, shots/*.png and
 # *.xml (the screen as uiautomator sees it), video/*.mp4 and logcat.txt. Exits 1 when a check
@@ -281,6 +282,64 @@ adb shell am broadcast -a com.android.systemui.demo -e command enter > /dev/null
 adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 > /dev/null
 adb install -r -g "$APK" || { result FAIL install "adb install failed"; exit 1; }
 adb logcat -c
+
+# ------------------------------------------------------------------ every widget, many sizes
+# Only with "gallery": a picture of each widget in the sizes people give them, drawn by the debug-only
+# WidgetGalleryActivity without a launcher: light, dark, large text, no timer running and without data.
+# gallery NAME [EXTRA...]: the pictures land in shots/NAME-<widget>-<width>x<height>.png.
+gallery() {
+  local name=$1; shift
+  local start=$SECONDS
+  adb shell am start -n $PKG/to.wim.planner.demo.WidgetGalleryActivity --es name "$name" "$@" > /dev/null
+  while [ $((SECONDS - start)) -lt 480 ]; do
+    sleep 3
+    adb shell pidof $PKG > /dev/null || break
+    adb shell run-as $PKG ls "files/gallery/$name.done" > /dev/null 2>&1 && break
+  done
+  adb exec-out run-as $PKG tar c -C files/gallery . | tar x -C "$OUT/shots"
+  local n
+  n=$(ls "$OUT/shots" | grep -c "^$name-.*png")
+  if [ -f "$OUT/shots/$name.done" ] && [ "$n" -ge "$GALLERY" ]; then
+    result OK "$name" "$n pictures in $((SECONDS - start)) s" "$name-planning-366x326.png"
+  else
+    result FAIL "$name" "$n pictures of $GALLERY"
+  fi
+  rm -f "$OUT/shots/$name.done"
+}
+if [ "$PART" = gallery ]; then
+  FLOW=gallery
+  GALLERY=38
+  adb shell appwidget grantbind --package $PKG --user 0
+  demo_start "view=week\ntheme=light\nlang=nl\n"
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+  gallery light
+  adb shell cmd uimode night yes > /dev/null
+  sleep 3
+  gallery dark
+  adb shell cmd uimode night no > /dev/null
+  adb shell settings put system font_scale 1.5
+  sleep 3
+  gallery large
+  adb shell settings put system font_scale 1.0
+  sleep 3
+  gallery idle --ez idle true --ez repeat true
+  demo_start "view=week\ntheme=light\nlang=nl\nbusy=12\n"
+  gallery busy
+  # Last, as the demo's routines queue changes at every fresh start, which the app then calls offline.
+  demo_start "view=week\ntheme=light\nlang=en\ndata=empty\n"
+  gallery empty
+  adb shell am start -n $ACT > /dev/null
+  sleep 3
+  # Every picture there is not enough: a widget can also come out empty now and then.
+  adb logcat -d > "$OUT/gallery.txt"
+  if grep -q "Gallery: .* times, 0 empty" "$OUT/gallery.txt" && ! grep -q "E Planner *: Gallery:" "$OUT/gallery.txt"; then
+    result OK errors "no widget came out empty or was late"
+  else
+    result FAIL errors "$(grep "Gallery:\|came out empty\|came back" "$OUT/gallery.txt" | grep -v " 0 empty" | tail -3 | tr '\n\t' '  ')"
+  fi
+  rm -f "$OUT/gallery.txt"
+  finish
+fi
 
 # ------------------------------------------------------------------ a full Planning widget
 # Two weeks full of appointments made the Planning widget too heavy for Android to hand to the

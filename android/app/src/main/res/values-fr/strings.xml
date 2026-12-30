@@ -508,13 +508,13 @@
     <string name="widget_tasks_name">Tâches</string>
     <string name="widget_tasks_description">Tâches ouvertes, avec un bouton lecture</string>
     <string name="widget_week_name">Semaine</string>
-    <string name="widget_week_description">Les sept prochains jours en un coup d’œil</string>
+    <string name="widget_week_description">Cette semaine en un coup d’œil</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Tout ce qui arrive, jour par jour</string>
     <string name="widget_overview_name">Agenda et tâches</string>
-    <string name="widget_overview_description">L’agenda du jour et les tâches qui arrivent à échéance aujourd’hui</string>
+    <string name="widget_overview_description">Ce qui arrive, et les tâches pour aujourd’hui</string>
     <string name="widget_day_name">Jour</string>
-    <string name="widget_day_description">Aujourd’hui en frise horaire, avec votre temps travaillé</string>
+    <string name="widget_day_description">Aujourd’hui en frise horaire</string>
     <string name="widget_now_name">Maintenant</string>
     <string name="widget_now_description">Le minuteur en cours et la suite</string>
     <string name="widget_time_name">Temps</string>
