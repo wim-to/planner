@@ -2,6 +2,7 @@ package to.wim.planner.demo
 
 import android.app.Activity
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.graphics.Bitmap
@@ -13,7 +14,10 @@ import android.os.Looper
 import android.util.Log
 import android.util.SizeF
 import android.view.PixelCopy
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.CoroutineScope
@@ -118,7 +122,9 @@ class WidgetGalleryActivity : Activity() {
             FrameLayout.LayoutParams((width * density).toInt(), (height * density).toInt()).apply { setMargins(margin, (TOP * density).toInt(), 0, 0) },
         )
         withContext(Dispatchers.Default) { Widgets.draw(this@WidgetGalleryActivity, w.widget(), GlanceAppWidgetManager(this@WidgetGalleryActivity).getGlanceIdBy(id)) }
-        // The rows of a list come a moment after the widget itself.
+        // Until the widget took the place of the start layout; the rows of a list come a moment later.
+        val drawn = withTimeoutOrNull(DRAWN_MS) { while (starting(view)) delay(100) }
+        checkNotNull(drawn) { "not drawn" }
         delay(SETTLE_MS)
         val edge = margin / 2
         val area = Rect(view.left - edge, view.top - edge, view.right + edge, view.bottom + edge)
@@ -129,6 +135,10 @@ class WidgetGalleryActivity : Activity() {
         host.deleteAppWidgetId(id)
     }
 
+    /** Whether [view] still shows Glance's start layout, a spinner. */
+    private fun starting(view: View): Boolean =
+        view is ProgressBar || view is ViewGroup && (view.childCount == 0 && view is AppWidgetHostView || (0 until view.childCount).any { starting(view.getChildAt(it)) })
+
     private companion object {
         const val NAME = "name"
         const val IDLE = "idle"
@@ -136,7 +146,8 @@ class WidgetGalleryActivity : Activity() {
         const val MARGIN = 16
         const val TOP = 64
         const val LOAD_MS = 15_000L
-        const val SETTLE_MS = 1_200L
+        const val DRAWN_MS = 15_000L
+        const val SETTLE_MS = 1_000L
 
         /** In dp: about 2 to 4 cells wide and 1 to 5 high on a Pixel, and the smallest a widget can be made. */
         val WIDGETS = listOf(

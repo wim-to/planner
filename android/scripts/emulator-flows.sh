@@ -290,8 +290,9 @@ gallery() {
   local name=$1; shift
   local start=$SECONDS
   adb shell am start -n $PKG/to.wim.planner.demo.WidgetGalleryActivity --es name "$name" "$@" > /dev/null
-  while [ $((SECONDS - start)) -lt 180 ]; do
+  while [ $((SECONDS - start)) -lt 240 ]; do
     sleep 3
+    adb shell pidof $PKG > /dev/null || break
     adb shell run-as $PKG ls "files/gallery/$name.done" > /dev/null 2>&1 && break
   done
   adb exec-out run-as $PKG tar c -C files/gallery . | tar x -C "$OUT/shots"

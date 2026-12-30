@@ -148,7 +148,8 @@ object Background {
         Alarms.schedule(app, oneEach(reminders + coming + late))
         Restore.clearDone(app)
         val run = d.running
-        Alarms.widgetHour(app, run?.start)
+        // The widgets show a running Toggl timer too; the notification doesn't.
+        Alarms.widgetHour(app, Toggl.barTimer(run, withAhead.toggl)?.start)
         if (run != null) {
             Notifications.showTimer(
                 app,

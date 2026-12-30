@@ -256,6 +256,20 @@ object WidgetData {
     /** The part of a list widget's visible height that a day's all-day events take before they fold. */
     private const val ALL_DAY_SHARE = 1f / 3
 
+    /**
+     * What a day of the Maand widget shows in [lines] lines, and how many are left out: that number takes the last line, as
+     * in the app's Maand. All-day events make room first, down to one (Wim, 2026-12-29).
+     */
+    fun monthLines(items: List<AgendaItem>, lines: Int): Pair<List<AgendaItem>, Int> {
+        if (items.size <= lines) return items to 0
+        val room = (lines - 1).coerceAtLeast(0)
+        val allDay = items.count { it.allDayEvent }
+        var whole = minOf(allDay, room, (room - (items.size - allDay)).coerceAtLeast(1))
+        var others = room - whole
+        val shown = items.filter { if (it.allDayEvent) whole-- > 0 else others-- > 0 }
+        return shown to items.size - shown.size
+    }
+
     /** The first titles of a day for a Week row, and how many more there are; all-day events come last (Wim, 2026-12-29). */
     fun firstTitles(items: List<AgendaItem>, max: Int = 2): Pair<List<String>, Int> {
         val titles = items.sortedBy { aboveHours(it) && it.event != null }.map { it.title }.filter { it.isNotBlank() }

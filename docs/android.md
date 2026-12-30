@@ -114,10 +114,10 @@ Glance widgets, refreshed by `Background.update`:
 | Agenda en taken (`OverviewWidgetReceiver`) | The coming days and the tasks late or due today; from 260dp side by side, each column scrolling on its own | An item or task opens it; ▶ starts a timer; + the "+" choice |
 | Taken (`TasksWidgetReceiver`) | Open tasks by deadline group with counts, with Taken's own filters | ▶ starts a timer (or opens the app when one runs), ■ stops it; a task opens it |
 | Nu (`NextWidgetReceiver`) | The running timer large, or play with today's total and the last thing timed; wide, what comes next | ■ stops; ▶ opens the new-timer form; the chip starts that entry again |
-| Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line; wide, the time worked beside it | A block opens it; the strip opens Tijd |
+| Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line | A block opens it |
 | Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines; planned routines too | A day opens it in the day view |
-| Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form |
-| Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or first titles | A day opens it |
+| Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form; the time and the week open Tijd |
+| Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or titles with "+N"; planned routines too | A day opens it |
 | Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones under the Routines tab's headings, the icon drawn from the app's own icons (`IconBitmaps`) | The tick circle ticks the next moment off (or +1); a row opens the routine, the title Routines; + a new routine |
 
 The receivers keep the class names of the first widgets so widgets already on a home screen keep
@@ -126,8 +126,9 @@ month days, week numbers) is in `data/model/WidgetData.kt`, unit tested.
 
 A tap on a widget's title opens the app at the matching place (Kalender, Taken, Routines or Tijd;
 `PlaceTargets`). Task and routine rows start with the app's tick circle (`TickBitmaps`,
-`TickMarks`); a routine's ticks at once, a task opens in the app. The calendar widgets show the time
-logged today beside the date (a tap opens Tijd).
+`TickMarks`); a routine's ticks at once, a task opens in the app. In Dag and Maand an appointment or
+a time slot is a filled block, a planned task or routine an outlined one (`ItemBlock`). Nu and Tijd show
+the timer the timer bar shows (`Toggl.barTimer`), so a running Toggl timer too.
 
 Each widget has its own calendars and projects (`widget/WidgetConfigActivity.kt`, the
 `android:configure` page of every widget, reconfigurable with a long press): stored per widget id

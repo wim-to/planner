@@ -2165,7 +2165,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   be opened (Wim, 2026-12-07).
   **Routines in the widgets follow the same choice** (Wim, 2026-12-18, as the calendar's bottom
   sheet filters them): a project switched off also hides that project's routines (a routine without
-  a project always stays), and Planning, Agenda en taken, Dag and Week get a **Categorieën** group
+  a project always stays), and Planning, Agenda en taken, Nu, Dag, Week and Maand get a **Categorieën** group
   under Projecten (Geen categorie last; left out with fewer than two categories) for the planned
   routines they show. A planned routine's event never shows as a plain event there, also with
   every category off. The Routines widget keeps only its categories; the watch's Filter hides a
@@ -2189,19 +2189,21 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      another runs; the task whose timer runs shows stop (a filled rounded square).
   4. **Nu**: the running timer large with its stop and description; idle, a play that opens the
      new-timer form, today's total and the last thing timed as a chip that starts it again. From
-     250dp wide also what comes next ("Volgende", title, time).
+     250dp wide also what comes next ("Volgende", title, time), a planned routine too. A running
+     Toggl timer shows here and in Tijd as well, with its stop (2026-12-30).
   5. **Dag**: today as a timeline: all-day items as chips on top, timed items at their hour
      (overlapping ones side by side), a now line. The hours are the settings' day widened to what
-     is planned, cut around now when the widget is too small. From 250dp wide a strip beside it
-     shows the time worked, in the projects' colours.
+     is planned, cut around now when the widget is too small. The time worked is in Tijd only.
   6. **Week**: this week from the week start, title "Week 49". Four rows or more high, a row per
      day with how full it is, its first titles and the deadlines that day; smaller, seven small
      timelines side by side with today's date in a filled circle and a dot for deadlines.
   7. **Tijd**: time worked today (timers and Toggl), a bar split per project with a legend, and the
      running timer with stop or a play that opens the new-timer form. From 250dp wide also a bar
-     per day of this week; a day whose time isn't loaded stays empty rather than showing zero.
+     per day of this week; a day whose time isn't loaded stays empty rather than showing zero. A tap on
+     the time or the week opens Tijd.
   8. **Maand**: this month as a grid, today in a filled circle, a ring on days with a deadline and
-     a dot per item; large enough (360×330dp), the first titles instead of dots.
+     a dot per item; from 360dp wide and with room for two lines a day, titles instead of dots, as many as fit
+     (at most 8), the last line "+N" with all that is left out, as in the app's Maand.
   9. **Routines** (Wim, 2026-12-13/14): today's routines and the counted ones ("1 van 3"), with
      the routine's icon; the ones with something left first, with the count in the title. Each
      row starts with the app's tick circle (2026-12-16; in a 48dp touch area): it ticks the next
@@ -2212,13 +2214,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      dag, Deze week, Deze maand, each with how many are left; Wim, 2026-12-17, as the Taken
      widget's groups). Rules: `Routines.widgetSections`, `WidgetScope.routines`.
   Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken,
-  Dag and Week (a block in the routine's colour; 2026-12-17): a one-line row with the routine's icon (in its category's colour) and time like a task, and
+  Dag, Week and Maand and can be Nu's "Volgende" (2026-12-17; Maand and Nu since 2026-12-30). In Dag and Maand a planned
+  task or routine is outlined, as in the app's calendar. In the lists: a one-line row with the routine's icon (in its category's colour) and time like a task, and
   a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
   opens its task (`Agenda.withRoutines`, `Routines.openTarget`). A row of the Routines widget opens
   its routine too.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
-  wallpaper; before that the app's palette. Light or dark follows the app's theme setting
-  (Systeem follows the phone and switches with it at once, the running timer's text too).
+  wallpaper; before that the app's palette. Light or dark follows the phone, whatever the app's own
+  theme setting says (Wim, 2026-12-04), and switches with it at once, the running timer's text too.
   In the "Nu" card the colour bar is centred vertically, the same space above and under it (Wim,
   2026-12-07).
   Lists in the widgets (Planning, Agenda en taken; Wim, 2026-12-04): a task is one small

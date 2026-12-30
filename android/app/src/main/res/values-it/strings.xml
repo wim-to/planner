@@ -508,13 +508,13 @@
     <string name="widget_tasks_name">Attività</string>
     <string name="widget_tasks_description">Attività aperte, con un pulsante di avvio</string>
     <string name="widget_week_name">Settimana</string>
-    <string name="widget_week_description">I prossimi sette giorni a colpo d’occhio</string>
+    <string name="widget_week_description">Questa settimana a colpo d’occhio</string>
     <string name="widget_planning_name">Programma</string>
     <string name="widget_planning_description">Tutto ciò che arriva, giorno per giorno</string>
     <string name="widget_overview_name">Agenda e attività</string>
-    <string name="widget_overview_description">L’agenda di oggi e le attività in scadenza oggi</string>
+    <string name="widget_overview_description">Cosa arriva e le attività in scadenza oggi</string>
     <string name="widget_day_name">Giorno</string>
-    <string name="widget_day_description">Oggi come linea del tempo, con il tempo lavorato</string>
+    <string name="widget_day_description">Oggi come linea del tempo</string>
     <string name="widget_now_name">Adesso</string>
     <string name="widget_now_description">Il timer in corso e cosa viene dopo</string>
     <string name="widget_time_name">Tempo</string>
