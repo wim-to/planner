@@ -6,5 +6,9 @@
             android:name="to.wim.planner.demo.PinWidgetActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name="to.wim.planner.demo.WidgetGalleryActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
     </application>
 </manifest>
