@@ -1126,7 +1126,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
   done in a row; today counts once done and never breaks it, also not with a moment that is late; skipped days
   neither break nor add, and a skipped moment leaves the day to its other moments),
-  the share done in the last 30 days (today left out), a 4-week grid (an amount per day or a few of the
+  the share done in the last 30 days (today left out), a 4-week grid under the letters of its days (an amount per day or a few of the
   day's moments: half filled) and the past occurrences. All of them judge each day by the schedule the
   routine had then (Wim, 2026-12-29): a pause neither breaks nor adds, and another time, day or
   amount only counts from the day it was changed. That day counts by the old schedule when that one was
@@ -1683,7 +1683,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   project's running value (`time.running`); an entry with another status, or none, is a stopped
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform; top row 2026-12-16): one list of the entries per day
-  or per project (Per dag by default for a new device, Wim 2026-12-17; the grouping is in the
+  or per project (Op dag by default for a new device, Wim 2026-12-17; the grouping is in the
   filter), projects in the order of Settings, entries without a project
   last. Above it the place's filter button, see "Four places"; the
   summary is the list's first row; the period is kept on the device (no separate
@@ -2078,7 +2078,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (Maand, Week, 3 dagen, Dag, Planning: Wim, 2026-12-29; then Vandaag) are a row of connected buttons under the top bar, each as
     wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
     others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row
-    slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
+    slides away while the Taken sheet (website: the dock, folded until it is opened) is open and comes back when it folds down
     (Wim, 2026-12-14; it replaced the view menu). The Agenda filter stays an icon in the top
     bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there (the PC

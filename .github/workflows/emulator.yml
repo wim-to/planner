@@ -11,10 +11,10 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only one part (all, phone, calendar: the phone's calendar only, widget: a full Planning widget only, gallery: every widget in many sizes, watch or notifications)"
+        description: "Run only one part (all, phone, calendar: the phone's calendar only, looks: pictures of every screen on phone and tablet, widget: a full Planning widget only, gallery: every widget in many sizes, watch or notifications)"
         default: all
         type: choice
-        options: [all, phone, calendar, widget, gallery, watch, notifications]
+        options: [all, phone, calendar, looks, widget, gallery, watch, notifications]
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -193,9 +193,62 @@ jobs:
           name: notify-results-${{ matrix.api }}
           path: notify-out/
 
+  looks:
+    name: Pictures (${{ matrix.look }})
+    # Only when asked for by name: it checks nothing, it pictures every screen for a visual review.
+    if: inputs.only == 'looks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [phone, phone-dark, phone-large, phone-side, tablet, tablet-portrait]
+    steps:
+      - name: Check out (full history, needed for git-describe versions)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (with caching)
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Picture every screen
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash android/scripts/looks-flows.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" looks-out/${{ matrix.look }} ${{ matrix.look }}
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: looks-${{ matrix.look }}
+          path: looks-out/
+
   publish:
     name: Publish the results
-    needs: [flows, wear, notify]
+    needs: [flows, looks, wear, notify]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -234,6 +287,15 @@ jobs:
           name: notify-results-37.2
           path: results/notify-results-37.2
 
+      - name: Get the pictures (looks-*)
+        if: needs.looks.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: looks-*
+          merge-multiple: true
+          path: results/looks
+
       - name: Publish the results to branches
         env:
           TOKEN: ${{ github.token }}
@@ -254,6 +316,7 @@ jobs:
             echo "Results: https://github.com/${REPO}/tree/$2" >> "$GITHUB_STEP_SUMMARY"
           }
           publish emulator-results "emulator-results/$REF" "Emulator tests"
+          publish looks "emulator-results/looks/$REF" "Pictures"
           publish wear-results "emulator-results/wear/$REF" "Wear emulator"
           publish notify-results-37.0 "emulator-results/notify/37.0/$REF" "Notification tests"
           publish notify-results-37.2 "emulator-results/notify/37.2/$REF" "Notification tests"

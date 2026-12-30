@@ -1286,7 +1286,7 @@ export default {
   'group.byProject': 'Op project',
   'group.byMoment': 'Op moment',
   'group.byCategory': 'Op categorie',
-  'group.byDay': 'Per dag',
+  'group.byDay': 'Op dag',
   'filter.saveDefault': 'Opslaan als standaard',
   'routines.doneFor': 'Gedaan: {name}',
   'routines.skipFor': '{name} overslaan',

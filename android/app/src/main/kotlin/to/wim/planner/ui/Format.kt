@@ -119,6 +119,9 @@ object Format {
 
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
 
+    /** One letter for a day, above a column of days: "D" for "dinsdag". */
+    fun dayLetter(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.NARROW, locale)
+
     /** "Tuesday" in the app's language. */
     fun weekday(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
 

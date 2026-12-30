@@ -774,7 +774,7 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
         items.forEachIndexed { i, item ->
             key(item.key) {
                 ListItem(
-                    headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    headlineContent = { Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = item.subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                     leadingContent = item.leading,
                     trailingContent = { MoveArrows(i, items.size, onMove) },

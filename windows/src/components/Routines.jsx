@@ -28,6 +28,7 @@ import { RoutinePlanChip } from './DateChips.jsx';
 import { WeatherTag } from './WeatherLine.jsx';
 import { categoryHasWeather, momentItem } from '../lib/weather.js';
 import { loadErrorShown, setupState } from '../lib/emptyStates.js';
+import { FIELD_ICON } from './fieldIcons.jsx';
 import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, timeText, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
@@ -538,12 +539,12 @@ function CategoryField({ value, onChange }) {
   const known = !value || cats.includes(value);
   if (typing || !known)
     return (
-      <Field label={t('routines.category')}>
+      <Field label={t('routines.category')} icon={FIELD_ICON.category}>
         <input className="input" value={value} autoFocus={typing} placeholder={t('routines.newCategory')} onChange={(e) => onChange(e.target.value)} onBlur={() => setTyping(false)} maxLength={100} />
       </Field>
     );
   return (
-    <Field label={t('routines.category')}>
+    <Field label={t('routines.category')} icon={FIELD_ICON.category}>
       <Select
         value={value || ''}
         onChange={(v) => (v === NEW ? (onChange(''), setTyping(true)) : onChange(v))}
@@ -573,7 +574,7 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
         <CategoryField value={r.category || ''} onChange={(category) => set({ category })} />
       </FormCard>
       <FormCard title={t('routines.repeatTitle')}>
-        <Field label={t('routines.repeatLabel')}>
+        <Field label={t('routines.repeatLabel')} icon={FIELD_ICON.repeat}>
           <Select value={r.repeat} onChange={(v) => onChange(withRepeat(r, v))} options={REPEATS.map((k) => [k, t(`routines.repeat.${k}`)])} />
         </Field>
         {r.repeat === 'days' && (
@@ -591,20 +592,20 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
         )}
         {r.repeat === 'every' && (
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Field label={t('routines.every')}>
+            <Field label={t('routines.every')} icon={FIELD_ICON.repeat}>
               <input className="input" type="number" min={2} max={365} value={r.every} onChange={(e) => set({ every: e.target.value })} style={{ width: 90 }} />
             </Field>
-            <Field label={t('routines.from')}>
+            <Field label={t('routines.from')} icon={FIELD_ICON.date}>
               <DateInput value={r.from || ymd(new Date())} onChange={(v) => set({ from: v || null })} />
             </Field>
           </div>
         )}
         {r.repeat === 'count' && (
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Field label={t('routines.count')}>
+            <Field label={t('routines.count')} icon={FIELD_ICON.repeat}>
               <input className="input" type="number" min={1} max={99} value={r.count} onChange={(e) => set({ count: e.target.value })} style={{ width: 90 }} />
             </Field>
-            <Field label={t('routines.per')}>
+            <Field label={t('routines.per')} icon={FIELD_ICON.date}>
               <Segmented label={t('routines.per')} value={r.period} onChange={(v) => set({ period: v })} options={PERIODS.map((k) => [k, t(`routines.period.${k}`)])} />
             </Field>
           </div>
@@ -633,7 +634,7 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
           </>
         )}
         {r.repeat !== 'count' && times.length > 0 && <Switch label={t('routines.always')} hint={t('routines.alwaysHint')} checked={r.always} onChange={(v) => set({ always: v })} />}
-        <Field label={t('routines.defaultDuration')}>
+        <Field label={t('routines.defaultDuration')} icon={FIELD_ICON.time}>
           <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(useStore.getState().routinePlace({ ...r, minutes: null }).minutes)} value={r.minutes || ''} onChange={(e) => set({ minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
         </Field>
       </FormCard>
@@ -641,7 +642,7 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
         {r.repeat !== 'count' && r.remind && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} onChange={(v) => set({ keep: v })} />}
         {r.repeat === 'count' && r.remind && (
-          <Field label={t('routines.remindAt')} hint={t('routines.remindAtHint')}>
+          <Field label={t('routines.remindAt')} icon={FIELD_ICON.time} hint={t('routines.remindAtHint')}>
             <TimeInput value={times[0] || COUNT_REMIND_AT} onChange={(v) => set({ times: [v] })} />
           </Field>
         )}
@@ -826,7 +827,7 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
         onName={onTitle}
         place={
           choices.length > 1 && (
-            <Field label={t('task.project')}>
+            <Field label={t('task.project')} icon={FIELD_ICON.project}>
               <Select
                 value={String(place)}
                 onChange={(v) => setPlace(Number(v))}
@@ -937,6 +938,7 @@ function RoutineStats({ routine: r }) {
   const s = streak(r, logs, now, weekStart);
   const rt = rate(r, logs, now, 30, weekStart);
   const cells = grid(r, logs, now);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
   const count = r.repeat === 'count';
   const history = count ? routineHistory(r, logs) : [];
   const past = count ? [] : pastOccurrences(r, logs, now);
@@ -954,6 +956,9 @@ function RoutineStats({ routine: r }) {
         </span>
       </div>
       <div className="routine-grid" role="img" aria-label={t('routines.last4')}>
+        {cells.slice(0, 7).map((c) => (
+          <span key={`w${c.day}`} className="weekday">{weekday.format(parseYMD(c.day))}</span>
+        ))}
         {cells.map((c) => (
           <span key={c.day} className={`cell is-${c.state}`} title={`${fmtDate(parseYMD(c.day), locale)}: ${t(`routines.dayState.${c.state}`)}`} />
         ))}
@@ -964,7 +969,7 @@ function RoutineStats({ routine: r }) {
             <HistoryRow key={l.id} name={nameOf(l)} log={l}>
               <span className="muted small">{t('routines.timesDone', { n: l.count })}</span>
               {canDeleteLog(l) && (
-                <IconButton label={`${t('common.delete')}: ${nameOf(l)}`} className="icon-btn danger" disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
+                <IconButton label={`${t('common.delete')}: ${nameOf(l)}`} disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
                   <Delete16Regular />
                 </IconButton>
               )}

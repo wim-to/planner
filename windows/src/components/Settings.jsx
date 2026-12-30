@@ -860,7 +860,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
     if (onDeleted) onDeleted();
   };
   return (
-    <div className="sub">
+    <div className={`sub${compact ? '' : ' project-page'}`}>
       <div className="grid2">
         <Field label={t('settings.projectName')}>
           <input ref={nameRef} className="input" defaultValue={p.name} onFocus={() => (nameSeen.current = nameRef.current.value)} onBlur={saveName} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />

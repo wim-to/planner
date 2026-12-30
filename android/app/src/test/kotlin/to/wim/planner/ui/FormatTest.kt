@@ -29,6 +29,14 @@ class FormatTest {
     }
 
     @Test
+    fun `a day has one letter above a column of days`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        assertEquals(listOf("M", "D", "W", "D", "V", "Z", "Z"), (0L..6L).map { Format.dayLetter(LocalDate.of(2026, 12, 28).plusDays(it)) })
+        Locale.setDefault(Locale.ENGLISH)
+        assertEquals("W", Format.dayLetter(LocalDate.of(2026, 12, 30)))
+    }
+
+    @Test
     fun `a day in a row or chip stays lower case`() {
         // Wim, 2026-12-12: deadline chips said "Ma 14 dec" while every other chip says "ma".
         Locale.setDefault(Locale.forLanguageTag("nl-BE"))

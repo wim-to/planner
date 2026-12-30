@@ -383,21 +383,27 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         info?.let { i ->
             if (i.defs.isNotEmpty() || i.missing > 0) {
                 FormDivider()
-                TileGroup { Tile(padding = PaddingValues(vertical = 8.dp)) {
-                ExtraFieldInputs(
-                    i.defs,
-                    extras,
-                    { name, v ->
-                        extras = extras + (name to v)
-                        if ("x:$name" !in dirty) dirty += "x:$name"
-                    },
-                    invalid = if (running) missing else emptyList(),
-                    missing = i.missing,
-                    optionsFailed = i.optionsFailed,
-                    failed = i.failed,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
-                )
-                } }
+                // A row per field with its type's icon, as on the new timer.
+                TileGroup {
+                    i.defs.forEach { d ->
+                        FormRow(extraIcon(d.type)) {
+                            ExtraFieldInputs(
+                                listOf(d),
+                                extras,
+                                { name, v ->
+                                    extras = extras + (name to v)
+                                    if ("x:$name" !in dirty) dirty += "x:$name"
+                                },
+                                Modifier.weight(1f),
+                                invalid = if (running) missing else emptyList(),
+                                contentPadding = PaddingValues(0.dp),
+                            )
+                        }
+                    }
+                    if (i.missing > 0 || i.optionsFailed || i.failed) Tile {
+                        ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, failed = i.failed, contentPadding = PaddingValues(0.dp))
+                    }
+                }
             }
         }
     }
@@ -678,7 +684,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         info?.takeIf { !toggl }?.let { i ->
             // One row per field with its type's icon, as on the new-task form.
             i.defs.forEach { d ->
-                SheetRow(fieldIcon(d.type)) {
+                SheetRow(extraIcon(d.type)) {
                     ExtraFieldInputs(listOf(d), extras, { name, v ->
                         extras = extras + (name to v)
                         touched = true
@@ -929,7 +935,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
             SheetRow(null) { Loading() }
         } else {
             defs.forEach { d ->
-                SheetRow(fieldIcon(d.type)) {
+                SheetRow(extraIcon(d.type)) {
                     ExtraFieldInputs(listOf(d), values, { name, v -> values = values + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
                 }
             }
@@ -993,6 +999,9 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
 
 private fun slotText(e: CalEvent, zone: java.time.ZoneId): String =
     Format.dayMedium(Dates.dayOf(e.start, zone)) + ", " + Format.minuteLabel(Dates.minuteOfDay(e.start, zone)) + "–" + Format.minuteLabel(Dates.minuteOfDay(e.end, zone).let { if (it == 0) 24 * 60 else it } % (24 * 60))
+
+/** [fieldIcon] of a row of [ExtraFieldInputs]: none for a checkbox, as the icon would be a second, ticked box beside its own. */
+private fun extraIcon(type: String): ImageVector? = if (type == "checkbox") null else fieldIcon(type)
 
 /** The icon of a property row on the new-task form, by its Notion type. */
 internal fun fieldIcon(type: String): ImageVector = when (type) {
