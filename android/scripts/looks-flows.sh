@@ -47,8 +47,17 @@ shot() {
 # tap LABEL [--contains] [--last]
 tap() {
   dump
-  local at
-  at=$($UI find "$OUT/ui.xml" "$@") || { echo "$1 (after picture $N)" >> "$OUT/missing.txt"; return 1; }
+  local at more
+  at=$($UI find "$OUT/ui.xml" "$@")
+  # A phone on its side shows little at a time: look further down before giving up.
+  for more in 1 2; do
+    [ -n "$at" ] || [ "$LOOK" != phone-side ] && break
+    adb shell input swipe $((W / 2)) $((H * 72 / 100)) $((W / 2)) $((H * 32 / 100)) 400
+    sleep 1
+    dump
+    at=$($UI find "$OUT/ui.xml" "$@")
+  done
+  [ -n "$at" ] || { echo "$1 (after picture $N)" >> "$OUT/missing.txt"; return 1; }
   adb shell input tap $at
   sleep 1.5
 }
@@ -70,7 +79,16 @@ demo_start() {
   adb shell "run-as $PKG sh -c 'mkdir -p files && rm -f files/demo.seeded && printf \"$1theme=$THEME\nlang=$LANG_APP\n\" > files/demo'"
   adb shell am start -W -n $ACT > /dev/null
   turn
-  sleep 7
+  # A slow emulator can take longer than usual to draw the first screen; one that stays empty is a finding.
+  local try
+  for try in 1 2 3 4 5 6; do
+    rm -f "$OUT/ui.xml"
+    dump
+    grep -q 'text="[^"]' "$OUT/ui.xml" 2> /dev/null && break
+    [ $try = 6 ] && echo "EMPTY SCREEN after a start (after picture $N)" >> "$OUT/missing.txt"
+    sleep 4
+  done
+  sleep 6
 }
 
 # The picture of the screen as it is laid out: size in pixels, density, turned or not.
