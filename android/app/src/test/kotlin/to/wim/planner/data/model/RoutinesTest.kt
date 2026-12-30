@@ -156,6 +156,18 @@ class RoutinesTest {
         assertEquals(listOf("missed", "open"), states(pills, 14, later, at(14, 12, 1)))
     }
 
+    @Test fun `planned for the whole day - missed only after that day, never at its usual time (audit 2026-12-29, round 7)`() {
+        val whole = listOf(done("r1", 14, null, state = "planned"))
+        assertEquals(listOf("planned", "open"), states(pills, 14, whole, at(14, 19)))
+        assertEquals(listOf("missed", "missed"), states(pills, 14, whole, at(15, 7)))
+        val next = Routines.nextOccurrence(pills, whole, at(14, 19))!!
+        assertEquals(null to "planned", next.time to next.state)
+        // A tick-off is about the moment whose time it is, else about the whole-day one.
+        fun tick(h: Int, m: Int) = Routines.nextMoment(Routines.momentStates(pills, day(14), whole, at(14, h, m)), at(14, h, m))?.time
+        assertEquals(listOf("08:00", "08:00", "20:00", "20:00"), listOf(tick(6, 0), tick(12, 0), tick(19, 30), tick(21, 30)))
+        assertEquals(listOf("20:00" to "missed", null to "missed"), Routines.pastOccurrences(pills, whole, at(15, 7), day(14)).map { it.time to it.state })
+    }
+
     @Test fun `count routines - progress in the period, the day page a +1 adds to`() {
         val logs = listOf(done("r3", 14), done("r3", 16), done("r3", 13, count = 2), done("r2", 14, count = 5))
         assertEquals(CountProgress(2, 3, "2026-12-14", "2026-12-21"), Routines.countProgress(sport, day(16), logs, 1))
@@ -1035,5 +1047,11 @@ class RoutinesTest {
         val now = changed(pills, day(14)) { it.copy(times = listOf("09:00")) }
         assertEquals(now.history, Routines.merge(pills, pills.copy(name = "Pil"), now).history)
         assertEquals(emptyList<PastSchedule>(), Routines.merge(now, now.copy(name = "Pil"), pills).history)
+    }
+
+    @Test fun `calendar - a moment planned for the whole day stands there, not at the routine's own time`() {
+        val whole = RoutineLog("p1", "r1", "2026-12-15", null, "planned", 1)
+        val m = Routines.calendarMoments(listOf(pills), listOf(whole), day(15), at(14, 10)).single()
+        assertNull(m.time)
     }
 }

@@ -79,14 +79,24 @@ object WidgetData {
         return start to start + fit
     }
 
+    /** Whether [a] stands above the hours, as in the calendar: all day, or times of a day or longer (a time slot stays in the hours). */
+    fun aboveHours(a: AgendaItem): Boolean = a.allDay || (!a.slot && WholeDay.long(a.start, a.end))
+
+    /** The minutes the items in the hours take on [day] itself, for how full it is. */
+    fun load(items: List<AgendaItem>, day: LocalDate, zone: ZoneId): Long {
+        val from = Dates.startOfDay(day, zone)
+        val to = Dates.startOfDay(day.plusDays(1), zone)
+        return items.filter { !aboveHours(it) }.sumOf { ((minOf(it.end, to) - maxOf(it.start, from)) / Dates.MINUTE).coerceAtLeast(0) }
+    }
+
     /**
-     * The timed items of [day] (all-day ones are left out) as [Block]s clipped to the day; items
+     * The timed items of [day] (those [aboveHours] are left out) as [Block]s clipped to the day; items
      * that overlap share the width in lanes, as in the calendar's day view.
      */
     fun blocks(items: List<AgendaItem>, day: LocalDate, zone: ZoneId): List<Block> {
         val start = Dates.startOfDay(day, zone)
         val end = Dates.startOfDay(day.plusDays(1), zone)
-        val raw = items.filter { !it.allDay && it.start < end && it.end > start }.map { a ->
+        val raw = items.filter { !aboveHours(it) && it.start < end && it.end > start }.map { a ->
             val from = Dates.minuteOn(day, a.start, zone)
             val to = Dates.minuteOn(day, a.end, zone)
             Block(a, from, maxOf(to, minOf(from + MIN_BLOCK_MINUTES, 24 * 60)))
@@ -234,7 +244,7 @@ object WidgetData {
 
     /** The first titles of a day for a Week row, and how many more there are; all-day events come last (Wim, 2026-12-29). */
     fun firstTitles(items: List<AgendaItem>, max: Int = 2): Pair<List<String>, Int> {
-        val titles = items.sortedBy { it.allDay && it.event != null }.map { it.title }.filter { it.isNotBlank() }
+        val titles = items.sortedBy { aboveHours(it) && it.event != null }.map { it.title }.filter { it.isNotBlank() }
         return titles.take(max) to (titles.size - max).coerceAtLeast(0)
     }
 }

@@ -104,3 +104,22 @@ test('the shown weeks touch the coming days: one question for both', async () =>
   assert.equal(new Set(asked.map(String)).size, 1);
   assert.ok(s().loadedRange.to >= addDays(today, 15));
 });
+
+test('days that could not be loaded are not known as empty ones (audit 2026-12-29, round 7)', async () => {
+  await reset();
+  const before = s().eventsKnown;
+  down = true;
+  await jump(300);
+  // Its planned tasks do show, and the time entries stay with the same stretch.
+  assert.ok(s().loadedRange.from <= addDays(today, 300) && s().loadedRange.to > addDays(today, 300));
+  assert.deepEqual(s().eventsKnown, before);
+  assert.deepEqual(ids(), ['soon', 'tomorrow']);
+  down = false;
+  // Shown again: asked for again, though its days count as loaded.
+  asked.length = 0;
+  s().setAnchor(addDays(today, 301));
+  for (let i = 0; i < 50 && s().eventsKnown === before; i++) await new Promise((done) => setTimeout(done, 10));
+  assert.ok(asked.length > 0);
+  assert.ok(s().eventsKnown.from <= addDays(today, 300) && s().eventsKnown.to > addDays(today, 300));
+  assert.ok(s().loadedRange.from <= addDays(today, 300) && s().loadedRange.to > addDays(today, 300));
+});

@@ -24,6 +24,7 @@ import java.time.ZoneId
 import to.wim.planner.ui.Buzz
 import to.wim.planner.ui.rememberBuzz
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.EventMove
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.CalMoment
@@ -119,6 +120,16 @@ class DragController {
     var grabMinutes = 0.0
         private set
 
+    /** Which of its days the finger holds, counted from the item's own first day; null when its source only tells minutes. */
+    private var grabDays: Long? = null
+
+    /** The day the item starts on when the finger is over [day]: as far from the finger as where it was picked up. */
+    fun startDay(day: LocalDate): LocalDate = grabDays?.let(day::minusDays) ?: EventMove.startDay(day, grabMinutes)
+
+    /** [startDay] on a place for whole days: a task with hours becomes a whole day there, the one under the finger. */
+    fun wholeDay(day: LocalDate, zone: ZoneId): LocalDate =
+        if ((item as? DragItem.TaskItem)?.let { EventMove.byDays(it.task, zone) } == false) day else startDay(day)
+
     /** Whether the finger holds the item at a spot of its own block (moved in the grid); else the block hangs above the finger ([DropLift]). */
     var held by mutableStateOf(false)
         private set
@@ -160,10 +171,11 @@ class DragController {
     private var owner: Any? = null
 
     /** Lifts [i] for [source]; false when another drag already runs. */
-    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double? = null): Boolean {
+    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double? = null, days: Long? = null): Boolean {
         if (item != null) return false
         owner = source
         grabMinutes = grab ?: 0.0
+        grabDays = days
         held = grab != null
         item = i
         position = at
@@ -220,6 +232,7 @@ class DragController {
         hit = null
         owner = null
         grabMinutes = 0.0
+        grabDays = null
         held = false
     }
 
@@ -230,10 +243,10 @@ class DragController {
 /**
  * Makes this element a drag source: long-press lifts [item]. [grab] turns the finger's place in the
  * element into minutes below the item's start (a block in the hour grid), so a moved block keeps
- * the spot where the finger holds it. [onHold]: a long press let go without moving calls it (the
- * block's menu) instead of dropping the item where it was.
+ * the spot where the finger holds it. [grabDay]: which of its days the finger holds, for an item on
+ * whole days. A long press let go without moving changes nothing; [onHold] is called then (the block's menu).
  */
-fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? = null, onHold: (() -> Unit)? = null, item: () -> DragItem?): Modifier = composed {
+fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? = null, grabDay: ((Offset) -> Long)? = null, onHold: (() -> Unit)? = null, item: () -> DragItem?): Modifier = composed {
     val buzz = rememberBuzz()
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // This source's token: only the source that lifted the item moves and drops it.
@@ -242,6 +255,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
     // The gesture below lives as long as the element: it must lift today's item, not the one it was made with.
     val currentItem = rememberUpdatedState(item)
     val currentGrab = rememberUpdatedState(grab)
+    val currentDay = rememberUpdatedState(grabDay)
     // A long press let go near where it began is a hold (the menu), not a drag.
     val travel = remember { HoldTracker() }
     // A row of a lazy list (Planning, Taken) would be disposed once it scrolls out of view under the
@@ -268,7 +282,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                     val i = currentItem.value()
                     val at = c?.localToWindow(local) ?: local
                     travel.start(at.x, at.y)
-                    if (c != null && i != null && !controller.shielded && controller.start(i, at, token, currentGrab.value?.invoke(local))) {
+                    if (c != null && i != null && !controller.shielded && controller.start(i, at, token, currentGrab.value?.invoke(local), currentDay.value?.invoke(local))) {
                         if (pin[0] == null) pin[0] = pinnable?.pin()
                         buzz(Buzz.LIFT)
                     }
@@ -290,10 +304,9 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                 },
                 onDragEnd = {
                     unpin()
-                    val h = hold.value
-                    if (h != null && controller.owns(token) && travel.isHold(viewConfiguration.touchSlop)) {
+                    if (controller.owns(token) && travel.isHold(viewConfiguration.touchSlop)) {
                         controller.cancel(token)
-                        h()
+                        hold.value?.invoke()
                     } else {
                         controller.end(token)
                     }

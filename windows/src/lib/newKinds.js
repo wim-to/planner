@@ -41,6 +41,9 @@ export function plusDay(days, anchor, today) {
   return days[0] || today;
 }
 
+/** The same in Planning, which goes on past what is on screen: today while it is in view, else the day on top (`top`; null: the list still stands at `anchor`). */
+export const plusDayInPlanning = (top, anchor, today, todayShown) => (todayShown ? today : top || anchor);
+
 /**
  * The tab the panel opens on: the asked one when it is offered, else Afspraak. The PC and the
  * website show the kinds as tabs at the top of "Nieuw" (Wim, 2026-12-11), so they never ask first.

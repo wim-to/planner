@@ -454,6 +454,7 @@ fun TimeGrid(
             // An all-day event moves between days in the all-day row only (as on Windows and the website).
             // One of a day or longer stands there too: its times stay as they are.
             if ((drag.item as? DragItem.EventItem)?.event?.let { it.allDay || model.raised(it) } == true) return@register null
+            if ((drag.item as? DragItem.TaskItem)?.task?.let { Planning.isLong(it, zone) } == true) return@register null
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
             // Only the part of the hours that is on screen: scrolled down, the hidden early hours
             // lie under the dates and the all-day row, which take the drop there.
@@ -523,7 +524,7 @@ fun TimeGrid(
             }
             DropHit.Time(start, host?.key, index, snapKey)
         }
-        // The all-day row: a task dropped there is planned for that whole day. An all-day event
+        // The all-day row: a task dropped there is planned for that whole day. An item for whole days
         // lands on the day it would start on, as far from the finger as where it was picked up.
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
@@ -532,8 +533,7 @@ fun TimeGrid(
             val reach = if (allDayOnDates[0] || phone) 0f else reachPx
             if (local.x < gutterPx || local.x > c.size.width || local.y < -reach || local.y > c.size.height) return@register null
             val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
-            val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.let(EventMove::byDays) == true
-            DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
+            DropHit.AllDay(drag.wholeDay(days[col], zone))
         }
         onDispose {
             drag.unregister("grid")
@@ -1013,6 +1013,7 @@ private fun DayHeader(
     val primary = MaterialTheme.colorScheme.primary
     val newLabel = stringResource(R.string.action_new)
     val buzz = rememberBuzz()
+    val spoken = spokenDay(day, isToday)
     val tap by rememberUpdatedState(onClick)
     val hold by rememberUpdatedState(onNew)
     // Lit while pressed, as a clickable's ripple, so a hold shows which date it is for.
@@ -1033,7 +1034,7 @@ private fun DayHeader(
                 )
             }
             .semantics(mergeDescendants = true) {
-                contentDescription = Format.dayLong(day)
+                contentDescription = spoken
                 role = Role.Button
                 onClick { tap(); true }
                 onLongClick(newLabel) { hold(); true }
@@ -1100,7 +1101,7 @@ private fun AllDayChip(
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(
                 when {
-                    t != null -> Modifier.dragSource(drag) { DragItem.TaskItem(t, null) }
+                    t != null -> Modifier.dragSource(drag, grabDay = { o -> EventMove.grabDays(t, Dates.dayOf(model.now, zone), barFirst, o.x, dayPx, span, zone) }) { DragItem.TaskItem(t, null) }
                     e != null && movable -> Modifier.dragSource(drag, { o -> EventMove.grabMinutes(e, barFirst, o.x, dayPx, span, zone) }) { DragItem.EventItem(e) }
                     else -> Modifier
                 },
@@ -1370,6 +1371,8 @@ private fun DayColumn(
             // Where a block is picked up, from its real start: the hours it ran before this column count too.
             val startMinute = DayEdge.minuteFrom(day, b.realStart, zone)
             val grab = { o: Offset -> (top + o.y + padPx) / hourPx * 60.0 - startMinute }
+            // On a whole day it goes by days: after midnight it is held on its second one.
+            val grabDay = { _: Offset -> EventMove.grabDays(b.realStart, day, 0f, 1f, 1, zone) }
             val x = width * col / cols
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
@@ -1381,7 +1384,7 @@ private fun DayColumn(
             key(b.key) {
             when {
                 b.event != null -> EventBlock(
-                    b.event, model, drag, box, grab,
+                    b.event, model, drag, box, grab, grabDay,
                     compact = h < TWO_LINES,
                     narrow = narrow,
                     height = h,
@@ -1393,7 +1396,7 @@ private fun DayColumn(
                     onSelect = { onSelect(b.key) },
                     previewEnd = if (selected) resizeEnd else null,
                 )
-                b.task != null -> TaskBlock(b.task, model.taskColor(b.task), drag, box, grab, oneLine = b.noEnd, narrow = narrow, height = h) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, model.taskColor(b.task), drag, box, grab, grabDay, oneLine = b.noEnd, narrow = narrow, height = h) { onOpenTask(b.task) }
                 // As long as its Google event; a long press lets go of it selected, with a handle on its end.
                 b.moment != null -> RoutineChip(
                     b.moment, drag, box, grab = grab, narrow = narrow,
@@ -1488,7 +1491,8 @@ private fun DayColumn(
             val y = yOf(model.now, day, from, to, zone, hourPx)
             val red = MaterialTheme.colorScheme.error
             Box(Modifier.offset(y = dp(y) - 1.dp).fillMaxWidth().height(2.dp).background(red))
-            Box(Modifier.offset(x = (-4).dp, y = dp(y) - 5.dp).size(10.dp).background(red, CircleShape))
+            // Against the edge of the hours half of it was cut off: the first column has no room beside it.
+            Box(Modifier.offset(x = 0.dp, y = dp(y) - 5.dp).size(10.dp).background(red, CircleShape))
         }
     }
 }
@@ -1500,6 +1504,7 @@ private fun EventBlock(
     drag: DragController,
     modifier: Modifier,
     grab: (Offset) -> Double,
+    grabDay: (Offset) -> Long,
     compact: Boolean,
     narrow: Boolean,
     height: Dp,
@@ -1567,7 +1572,7 @@ private fun EventBlock(
     Column(
         modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
             .clickable(onClick = onOpen)
-            .dragSource(drag, grab, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
+            .dragSource(drag, grab, grabDay, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: $title, ${Format.range(e.start, e.end)}" }
             .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (oneLine) 0.dp else if (wrap) NARROW_PAD else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
@@ -1781,7 +1786,7 @@ private fun TaskChip(
 }
 
 @Composable
-private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, grabDay: (Offset) -> Long, oneLine: Boolean = false, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = calendarTones().panel
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     // A task with no end is [oneLine] high.
@@ -1790,7 +1795,7 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
         Box(
             modifier.plannedLook(color, surface, shape)
                 .clickable(onClick = onOpen)
-                .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
+                .dragSource(drag, grab, grabDay) { DragItem.TaskItem(t, null) }
                 .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
             contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
         ) {
@@ -1801,7 +1806,7 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
     Row(
         modifier.plannedLook(color, surface, shape)
             .clickable(onClick = onOpen)
-            .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
+            .dragSource(drag, grab, grabDay) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
         verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
     ) {

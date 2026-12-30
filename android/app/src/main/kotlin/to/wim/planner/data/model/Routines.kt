@@ -878,8 +878,11 @@ object Routines {
     private fun ticked(state: String) = state == "done" || state == "skipped"
 
     /** The moment of [s] on [day] as the calendar has it. */
-    private fun calMoment(r: Routine, day: LocalDate, s: MomentState): CalMoment =
-        CalMoment("rt:" + (s.log?.id ?: "${r.key}|$day|${s.time.orEmpty()}"), day.toString(), r, s.log?.time ?: s.time, s.state, s.log)
+    private fun calMoment(r: Routine, day: LocalDate, s: MomentState): CalMoment {
+        // Planned for the whole day: it has no time, also not the routine's own.
+        val planned = s.log?.state == "planned" || s.log?.event != null
+        return CalMoment("rt:" + (s.log?.id ?: "${r.key}|$day|${s.time.orEmpty()}"), day.toString(), r, if (planned) s.log?.time else s.log?.time ?: s.time, s.state, s.log)
+    }
 
     /**
      * Every moment of [r] with its state on [day], also one planned or ticked off outside its schedule.
@@ -1042,10 +1045,9 @@ object Routines {
             val log = picked[i]
             if (log != null && (log.state == "done" || log.state == "skipped")) return@mapIndexed MomentState(time, log.state, log)
             var late = key < today
-            val plannedAt = log?.time?.takeIf { log.state == "planned" }
-            if (key == today && plannedAt != null) {
-                // Planned at its own time (later than the moment, say): late an hour after that time.
-                late = nowMin >= minutes(plannedAt) + MISSED_AFTER_MIN
+            if (key == today && log?.state == "planned") {
+                // Planned at its own time (later than the moment, say): late an hour after that time; for the whole day: only after it.
+                late = log.time != null && nowMin >= minutes(log.time) + MISSED_AFTER_MIN
             } else if (key == today && time != null) {
                 val next = moments.getOrNull(i + 1)
                 late = nowMin >= minutes(time) + MISSED_AFTER_MIN || (next != null && nowMin >= minutes(next))
@@ -1449,7 +1451,9 @@ object Routines {
                 momentStates(r, day, dayLogs, now).forEachIndexed { i, m ->
                     m.log?.let { used += it.id }
                     if (!(always || m.log?.state == "planned" || m.log?.event != null)) return@forEachIndexed
-                    out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
+                    // Planned for the whole day: it stands there, not at the routine's own time.
+                    val planned = m.log?.state == "planned" || m.log?.event != null
+                    out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, if (planned) m.log?.time else m.log?.time ?: m.time, m.state, m.log)
                 }
             }
             // Planned on a day the routine is not due, or a counted routine planned at a time.
@@ -1693,14 +1697,15 @@ object Routines {
     /**
      * The moment of today a tick-off [now] is about, or null when all are done: the one whose time
      * has come (or without a time), else one that comes within [MISSED_AFTER_MIN], else the last one
-     * missed (the pill of 08:00 ticked at 09:10 is not the one of 20:00), else the first still to
-     * come. A planned moment counts at its time in the calendar. Windows: nextMoment.
+     * missed (the pill of 08:00 ticked at 09:10 is not the one of 20:00), else one planned for the whole
+     * day, else the first still to come. A planned moment counts at its time in the calendar. Windows: nextMoment.
      */
     fun nextMoment(states: List<MomentState>, now: LocalDateTime): MomentState? {
         fun at(s: MomentState): Int = (s.log?.time?.takeIf { s.state == "planned" } ?: s.time)?.let { minutes(it) } ?: 0
-        val first = states.filter { it.state == "open" || it.state == "planned" }.minByOrNull { at(it) }
+        val (whole, timed) = states.filter { it.state == "open" || it.state == "planned" }.partition { it.time != null && it.state == "planned" && it.log?.time == null }
+        val first = timed.minByOrNull { at(it) }
         if (first != null && at(first) <= now.hour * 60 + now.minute + MISSED_AFTER_MIN) return first
-        return states.lastOrNull { it.state == "missed" } ?: first
+        return states.lastOrNull { it.state == "missed" } ?: whole.firstOrNull() ?: first
     }
 
     /** Whether the moment at [time] among [states] is done or skipped already. */

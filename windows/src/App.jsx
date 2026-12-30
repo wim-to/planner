@@ -67,7 +67,7 @@ import { labelsFit } from "./lib/viewRow.js";
 import { radioStep } from "./lib/uiHelpers.js";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
-import { canTrackTime, plusDay, plusKind } from "./lib/newKinds.js";
+import { canTrackTime, plusDay, plusDayInPlanning, plusKind } from "./lib/newKinds.js";
 
 /**
  * "+": in Kalender on the day it shows rather than today (Wim, 2026-12-09); a day other than
@@ -80,9 +80,10 @@ function openNew(s) {
     let day = null;
     if (s.device.main === "calendar") {
         const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
-        const shown = viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart).days.map(ymd);
-        const d = plusDay(shown, s.device.anchor, ymd(new Date()));
-        if (d !== ymd(new Date())) day = d;
+        const today = ymd(new Date());
+        const shown = () => viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart).days.map(ymd);
+        const d = view === "schedule" ? plusDayInPlanning(scheduleFollow.topDay(), s.device.anchor, today, s.scheduleToday) : plusDay(shown(), s.device.anchor, today);
+        if (d !== today) day = d;
     }
     s.openPanel(day ? { type: "new", day } : { type: "new" });
 }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -412,10 +413,11 @@ private fun OccurrenceCard(vm: PlannerViewModel, settings: PlannerSettings, r: R
     SectionTitle(stringResource(if (moment != null) R.string.routine_this_one else R.string.routine_next))
     TileGroup {
         Tile {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            NameAndStatus({ Text(name, it, style = MaterialTheme.typography.titleLarge) }) {
                 if (m.state == "missed") Text(stringResource(R.string.routine_state_missed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-                if (ticked) OccurrenceStatus(m, Routines.untickedState(m, logs, now), name) { vm.setRoutineState(r, m, if (it == "missed") "open" else it) }
+                // What Health Connect ticked off stays as it was counted, as in the history.
+                if (ticked && m.log?.let(Routines::canDelete) == false) Text(stringResource(stateName(m.state)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (ticked) OccurrenceStatus(m, Routines.untickedState(m, logs, now), name) { vm.setRoutineState(r, m, if (it == "missed") "open" else it) }
             }
             if (!ticked) {
                 Spacer(Modifier.height(12.dp))
@@ -775,14 +777,28 @@ private fun historyName(day: String, time: String?): String = Format.dayMedium(L
 @Composable
 private fun HistoryRow(day: String, time: String?, log: to.wim.planner.data.model.RoutineLog?, end: @Composable () -> Unit) {
     Tile {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
+        NameAndStatus({
+            Column(it) {
                 Text(historyName(day, time), style = MaterialTheme.typography.bodyLarge)
                 // Only a tick from Health Connect says where it came from (Wim, 2026-12-18: "Zelf" said nothing).
                 if (log != null && log.state == "done" && log.hc.isNotEmpty()) LogSource(log)
             }
-            end()
-        }
+        }, end)
+    }
+}
+
+/** From this text size a date and its status no longer fit beside each other. */
+private const val LARGE_TEXT = 1.3f
+
+/** An occurrence's [name] with its status or buttons ([end]) beside it, or under it with a large text size. */
+@Composable
+private fun NameAndStatus(name: @Composable (Modifier) -> Unit, end: @Composable () -> Unit) {
+    if (LocalDensity.current.fontScale >= LARGE_TEXT) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        name(Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { end() }
+    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        name(Modifier.weight(1f))
+        end()
     }
 }
 

@@ -78,8 +78,8 @@ function useMomentMenu(m) {
 }
 
 /** What a routine block says to a screen reader and on hover. */
-function momentLabel(m, t) {
-  return `${m.routine.name}, ${m.time || t('routines.planAllDay')}, ${t(`routines.state.${m.state}`)}`;
+function momentLabel(m, t, end = null) {
+  return `${m.routine.name}, ${m.time || t('routines.planAllDay')}${end ? ` – ${end}` : ''}, ${t(`routines.state.${m.state}`)}`;
 }
 
 /**
@@ -151,10 +151,11 @@ export function RoutineBlock({ block, hourH, rowH }) {
         top: (block.start / 60) * hourH,
         height,
         left: `calc(${block.col * width}% + 2px)`,
-        width: `calc(${width}% - 10px)`,
+        width: `calc(${width}% - ${block.col === block.cols - 1 ? 10 : 3}px)`,
         '--c': color,
         '--title-lines': wraps ? titleLines(height) : undefined,
       }}
+      title={m.routine.name}
       onPointerDown={onPointerDown}
       onContextMenu={ctx.props.onContextMenu}
     >
@@ -162,7 +163,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
       <button
         type="button"
         className="block-open"
-        aria-label={`${momentLabel(m, t)}${endText ? ` – ${endText}` : ''}`}
+        aria-label={momentLabel(m, t, endText)}
         onClick={(e) => isKeyboardClick(e) && openMoment(m)}
         onKeyDown={ctx.props.onKeyDown}
         aria-haspopup="menu"

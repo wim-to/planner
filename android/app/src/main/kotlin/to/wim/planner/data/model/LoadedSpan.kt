@@ -26,6 +26,17 @@ object LoadedSpan {
     }
 
     /**
+     * The stretch tracked time is loaded for with events of [from, to): that one and [nowFrom, nowTo) (this
+     * week) as well, which Tijd, the widgets and the watch count whatever the calendar shows. Too far apart
+     * for one load ([maxMs]): only this week.
+     */
+    fun withNow(from: Long, to: Long, nowFrom: Long, nowTo: Long, maxMs: Long = MAX_DAYS * Dates.DAY): Pair<Long, Long> {
+        val start = minOf(from, nowFrom)
+        val end = maxOf(to, nowTo)
+        return if (end - start <= maxOf(maxMs, to - from)) start to end else nowFrom to nowTo
+    }
+
+    /**
      * [loaded] (what [from, to) gave now) plus what [old] had outside it and still inside [span]:
      * an old item that overlaps [from, to) or that was loaded again ([key]) gives way to the new
      * load; [keep] leaves out old items that must come from the new load only (a running timer);

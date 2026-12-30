@@ -406,14 +406,14 @@ function Bucket({ b, plan = false, goal = null }) {
     );
 }
 
-function SourceErrors() {
+/** `shown`: whether the list has something to show; offline an error then needs no line of its own (loadErrorShown). */
+function SourceErrors({ shown }) {
     const t = useT();
     const tasks = useStore((s) => s.tasks);
     const settings = useStore((s) => s.settings);
     const accounts = useStore((s) => s.accounts);
     const online = useStore((s) => s.online);
     const [busy, run] = useBusy();
-    const empty = !Object.values(tasks).some((v) => v.list && v.list.length);
     const errors = [];
     const off = [];
     const notes = [];
@@ -428,7 +428,7 @@ function SourceErrors() {
             }
             connected += 1;
             if (v && v.note) notes.push(v.note);
-            if (v && v.error && loadErrorShown({ online, empty, reauth: v.reauth }))
+            if (v && v.error && loadErrorShown({ online, empty: !shown && !v.list?.length, reauth: v.reauth }))
                 errors.push({
                     text: v.reauth
                         ? v.error
@@ -603,6 +603,7 @@ function TasksEmpty({ state, onShowAll = null }) {
  */
 export function TaskList({ board = false, routines = !board, drawer = null, onShowAll = null }) {
     const buckets = useBuckets(routines, drawer);
+    const shown = buckets.length > 0;
     const unplan = useStore((s) => s.unplan);
     const projects = useStore((s) => s.settings.projects);
     // Loading too before the first load began: nothing is known about the tasks yet.
@@ -613,8 +614,7 @@ export function TaskList({ board = false, routines = !board, drawer = null, onSh
     );
     // A source that failed to load: its error is shown (SourceErrors), not "no open tasks".
     const failed = useStore((s) => {
-        const sources = Object.values(s.tasks);
-        return sources.some((v) => v.error && loadErrorShown({ online: s.online, empty: sources.every((x) => !x.list?.length), reauth: v.reauth }));
+        return Object.values(s.tasks).some((v) => v.error && loadErrorShown({ online: s.online, empty: !shown && !v.list?.length, reauth: v.reauth }));
     });
     const ref = useDropTarget({
         accepts: (p) =>
@@ -640,7 +640,7 @@ export function TaskList({ board = false, routines = !board, drawer = null, onSh
             className={board ? "cols tasks-drop" : "tasks-drop"}
             style={board ? undefined : { minHeight: "100%" }}
         >
-            {!board && <SourceErrors />}
+            {!board && <SourceErrors shown={shown} />}
             {buckets.some((b) => b.kind === "project") ? (
                 <ProjectBuckets buckets={buckets} plan={!board} />
             ) : (
@@ -683,6 +683,7 @@ export function TaskActions() {
 export function TasksBoard() {
     const { all } = useTakenTasks();
     const stats = <TaskStats tasks={all} />;
+    const shown = useBuckets(false, null).length > 0;
     return (
         <div className="board-view">
             {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
@@ -690,7 +691,7 @@ export function TasksBoard() {
                 <TaskActions />
             </TabBar>
             <div className="board-body">
-                <SourceErrors />
+                <SourceErrors shown={shown} />
                 {stats}
                 <TaskList board />
             </div>

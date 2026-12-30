@@ -101,6 +101,26 @@ object Planning {
         return day.atTime(at.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
     }
 
+    /** Whether [task] has times and takes a day or longer: it stands above the hours and can't be dropped on them. Windows: isLongTask. */
+    fun isLong(task: Task, zone: ZoneId): Boolean = planOf(task, zone)?.let { !it.allDay && WholeDay.long(it.start, it.end) } == true
+
+    /** [task], one of a day or longer ([isLong]), moved to start on [day]: both its times stay, also when the clock changes in between. */
+    fun moveLong(task: Task, day: LocalDate, zone: ZoneId): Plan? {
+        val plan = planOf(task, zone)?.takeIf { isLong(task, zone) } ?: return null
+        val days = java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(plan.start, zone), day)
+        return plan.copy(
+            start = Dates.moveToDay(plan.start, day, zone),
+            end = Dates.moveToDay(plan.end, Dates.dayOf(plan.end, zone).plusDays(days), zone),
+        )
+    }
+
+    /**
+     * Whether [task], for whole days or a day or longer, already starts on [day]: dropping it there changes nothing.
+     * [keepsTime]: Planning, where one with hours keeps its time too.
+     */
+    fun startsOn(task: Task, day: LocalDate, zone: ZoneId, keepsTime: Boolean): Boolean =
+        planOf(task, zone)?.let { (it.allDay || keepsTime || isLong(task, zone)) && Dates.dayOf(it.start, zone) == day } == true
+
     /**
      * Niet ingepland on Taken (Wim, 2026-12-06): no planning, or one that ended before [today] (it has
      * to be planned again). The same rule as [inTaken] and Windows' lib/taskRange.js stillToPlan.

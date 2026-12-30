@@ -21,6 +21,9 @@ object EventMove {
     /** Whether [e] is picked up on one of its days instead of at a time: all day, or a day or longer ([WholeDay.long]). */
     fun byDays(e: CalEvent): Boolean = e.allDay || WholeDay.long(e)
 
+    /** The same for a task; one without a planning has no days yet. */
+    fun byDays(t: Task, zone: ZoneId): Boolean = Planning.planOf(t, zone)?.let { it.allDay || WholeDay.long(it.start, it.end) } ?: false
+
     /** An all-day event that now starts on [day]. */
     fun startOn(e: CalEvent, day: LocalDate, zone: ZoneId): Pair<Long, Long> =
         shiftDays(e, ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), day), zone)
@@ -31,9 +34,23 @@ object EventMove {
      * minutes (the drag keeps its grab in minutes).
      */
     fun grabMinutes(e: CalEvent, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Double {
+        return grabDays(e.start, barFirst, x, dayPx, span, zone) * DAY_MINUTES
+    }
+
+    /** The same in days, for anything that starts at [start]. */
+    fun grabDays(start: Long, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Long {
         val col = if (dayPx > 0) floor(x / dayPx).toInt().coerceIn(0, maxOf(0, span - 1)) else 0
-        val before = ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), barFirst).coerceAtLeast(0)
-        return (before + col) * DAY_MINUTES
+        return ChronoUnit.DAYS.between(Dates.dayOf(start, zone), barFirst).coerceAtLeast(0) + col
+    }
+
+    /**
+     * Which of its days [t] is picked up on ([grabDays]). 0 for one whose planning is over: that one shows on
+     * today, not on its own days, and goes to the day it is dropped on.
+     */
+    fun grabDays(t: Task, today: LocalDate, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Long {
+        val plan = Planning.planOf(t, zone) ?: return 0
+        if (Planning.plannedPast(t, today, zone)) return 0
+        return grabDays(plan.start, barFirst, x, dayPx, span, zone)
     }
 
     /** The day an all-day event starts on when the finger, [grabMinutes] into it, is over [day]. */

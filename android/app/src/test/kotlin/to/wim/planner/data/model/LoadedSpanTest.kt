@@ -33,6 +33,18 @@ class LoadedSpanTest {
         assertEquals(0L to 120 * d, LoadedSpan.span(40 * d, 150 * d, 0, 50 * d))
     }
 
+    @Test fun timeAlwaysComesWithThisWeek() {
+        val week = 100 * d to 107 * d
+        fun time(from: Long, to: Long) = LoadedSpan.withNow(from * d, to * d, week.first, week.second)
+        assertEquals(90 * d to 130 * d, time(90, 130))
+        assertEquals(60 * d to 107 * d, time(60, 90))
+        // Another season: only this week, which stays joined with what was loaded around it.
+        assertEquals(week, time(300, 340))
+        assertEquals(90 * d to 130 * d, LoadedSpan.span(90 * d, 130 * d, week.first, week.second))
+        // A long stretch of Planning that holds this week stays whole.
+        assertEquals(0L to 400 * d, time(0, 400))
+    }
+
     @Test fun aNewStretchLongerThanTheMostStaysWhole() {
         assertEquals(0L to 160 * d, LoadedSpan.span(0, 110 * d, 0, 160 * d))
         assertEquals(10 * d to 170 * d, LoadedSpan.span(50 * d, 170 * d, 10 * d, 170 * d))

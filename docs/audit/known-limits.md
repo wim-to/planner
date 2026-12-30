@@ -273,3 +273,16 @@ Small:
 - Website: titles in Planning are nearly gone between 600 and 1100 px in German; "0 min" and "0 van 5" show while loading; month columns shift at 768 px.
 - Phone: the time picker is tight on its side; German logged times run together; the sync number is cut at 200% text; filter buttons have no tooltip.
 - Phone: the Time widget at its lowest height leaves out the timer and Stop; Now at 110x40 is tight.
+
+## Found on 2026-12-29 (round 6)
+
+- Server: a request's body is read before its size is checked; the website sends no HSTS header (suspected).
+- PC, website: the outline of a planned item is faint in light colors, and very light calendar colors look pale in the dark theme.
+- Phone: 33 texts in the language files are no longer used; a very fast swipe in Planning can hitch while weeks are added (suspected).
+
+## Found on 2026-12-29 (round 7)
+
+- Calendars or items with the same place in the order can stand differently on the phone and the PC when their names have accents or capitals.
+- Phone, offline: after a jump to months that were never loaded, their days look free, and past days of the weeks before stay empty until there is network.
+- Phone: Dag and Week opened late in the evening start at the end of the hours, so there is too little left to scroll to move the toolbar away; scrolling up and down again does.
+- Taken can show numbers that are too low for a moment while a second source still loads.

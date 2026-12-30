@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -50,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import to.wim.planner.R
-import to.wim.planner.data.model.EventMove
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -59,6 +59,7 @@ import to.wim.planner.ui.theme.Motion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.CalendarRange
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** One line of days in the week row and the fold-out month. */
 internal val DAY_LINE: Dp @Composable get() = textHeight(44.dp)
@@ -137,6 +138,31 @@ internal fun MonthStrip(
     }
 }
 
+/**
+ * Tells a week the person swiped the row to from one the row went to by itself, behind the calendar. Its own way there can
+ * be cut off half way (Planning scrolls on to the next week); picking the week it stood on then pulled the calendar back.
+ */
+internal class WeekFollow(private var target: Int) {
+    private var own = false
+
+    /** The calendar is on [page]; [moves]: the row still has to go there. */
+    fun to(page: Int, moves: Boolean) {
+        own = moves
+        target = page
+    }
+
+    /** A finger took the row: where it settles is a choice again. */
+    fun touched() {
+        own = false
+    }
+
+    /** Whether the row settling on [page] chooses that week; [shown]: the week the calendar is on. */
+    fun picks(page: Int, shown: Int): Boolean {
+        if (page == target) own = false
+        return page != shown && page != target && !own
+    }
+}
+
 /** Six weeks, so an unfolded month never changes height. */
 private const val MONTH_LINES = 6
 
@@ -151,12 +177,17 @@ private fun WeekPager(selected: LocalDate, today: LocalDate, weekStart: Int, dra
     val day by rememberUpdatedState(selected)
     val pick by rememberUpdatedState(onPick)
     // The calendar went to another week: the row follows, once the finger has let go of it.
+    val follow = remember(pager) { WeekFollow(at) }
+    LaunchedEffect(pager) { pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow.touched() } }
     LaunchedEffect(pager, at) {
         snapshotFlow { pager.isScrollInProgress }.first { !it }
-        if (pager.settledPage != at) pager.animateScrollToPage(at)
+        // Also when it stopped between two weeks: a new day while it was moving ends the move.
+        val away = pager.settledPage != at || pager.currentPageOffsetFraction != 0f
+        follow.to(at, moves = away)
+        if (away) pager.animateScrollToPage(at)
     }
     LaunchedEffect(pager, weekStart) {
-        snapshotFlow { pager.settledPage }.collect { page -> if (page != MonthGrid.indexOf(day, weekStart)) pick(StripPages.day(page, day, weekStart)) }
+        snapshotFlow { pager.settledPage }.collect { page -> if (follow.picks(page, MonthGrid.indexOf(day, weekStart))) pick(StripPages.day(page, day, weekStart)) }
     }
     // A day of the week takes a dragged item for that whole day, also one that isn't on screen.
     val area = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -166,7 +197,7 @@ private fun WeekPager(selected: LocalDate, today: LocalDate, weekStart: Int, dra
             val local = c.windowToLocal(p)
             if (local.y < 0f || local.y > c.size.height) return@register null
             val to = WeekDays.at(local.x, c.size.width.toFloat(), MonthGrid.week(pager.currentPage, weekStart)) ?: return@register null
-            DropHit.AllDay(if ((drag.item as? DragItem.EventItem)?.event?.let(EventMove::byDays) == true) EventMove.startDay(to, drag.grabMinutes) else to)
+            DropHit.AllDay(drag.wholeDay(to, ZoneId.systemDefault()))
         }
         onDispose { drag.unregister("weekrow") }
     }
@@ -246,7 +277,7 @@ private fun RowScope.DayCell(
         Modifier.weight(1f).height(DAY_LINE)
             .then(if (band != null) Modifier.drawBehind { drawBand(band, bandColor) } else Modifier)
             .clip(CircleShape)
-            .dayGestures(d, chosen, onPick, onHold, if (isToday) ", " + stringResource(R.string.today) else ""),
+            .dayGestures(d, chosen, onPick, onHold, isToday),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -264,7 +295,7 @@ private fun RowScope.DayCell(
                     chosen || hovered -> scheme.onPrimaryContainer
                     band != null -> scheme.onSecondaryContainer
                     inMonth -> scheme.onSurface
-                    else -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    else -> scheme.onSurfaceVariant.copy(alpha = OUTSIDE_ALPHA)
                 },
             )
         }

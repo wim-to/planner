@@ -466,7 +466,10 @@ export function keepTimeOnDay(task, day, minutes) {
   const tt = taskTimes(task);
   if (!tt || tt.allDay) return null;
   const days = Math.round((dayStart(day) - dayStart(tt.start)) / 86400000);
-  return { start: addDays(tt.start, days), minutes: noEnd(task) ? null : minutes };
+  const start = addDays(tt.start, days);
+  // Of a day or longer: the end moves by days too, so its time stays when the clock changes in between.
+  const length = isLong(tt.start, tt.end) ? Math.round((addDays(tt.end, days) - start) / 60000) : minutes;
+  return { start, minutes: noEnd(task) ? null : length };
 }
 
 /**
@@ -844,6 +847,12 @@ export const overMidnight = (start, end) => end > start && new Date(end.getTime(
 /** Whether something with times from `start` to `end` (Date) takes a day or longer. Android: DayPart.long. */
 export const isLong = (start, end) => end - start >= 86400000;
 
+/** Whether a task has times and takes a day or longer: it stands above the hours and can't be dropped on them. */
+export function isLongTask(task) {
+  const tt = taskTimes(task);
+  return !!tt && !tt.allDay && isLong(tt.start, tt.end);
+}
+
 /**
  * What one day of a list shows of something with times (`start`, `end`: Date) that runs over several
  * days (Wim, 2026-12-29): 'first' only its start (when it takes a day or longer; a shorter one, 22:00 to 2:00, keeps
@@ -869,6 +878,12 @@ export function resizeEnd(startMinutes, pointerMinutes, step = 15) {
  * pointer `y` px below the top of the day: as for a block's bottom edge, so it can end at midnight.
  */
 export const selectionEnd = (startMinutes, y, hourHeight, step = 15) => resizeEnd(startMinutes, (y / hourHeight) * 60, step);
+
+/** [start, end] in minutes of a selection dragged from `startMinutes` to `y` px below the top of the day, up or down. */
+export function selection(startMinutes, y, hourHeight, step = 15) {
+  const at = minutesAt(y, hourHeight, 0, step);
+  return at < startMinutes ? [at, startMinutes] : [startMinutes, selectionEnd(startMinutes, y, hourHeight, step)];
+}
 
 /** Start minutes for a dropped block of `duration` minutes, kept inside the day. */
 export function snapStart(minutes, duration, step = 15) {

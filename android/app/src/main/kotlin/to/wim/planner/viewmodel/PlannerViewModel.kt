@@ -524,7 +524,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun visibleDays(): List<LocalDate> {
         val v = _view.value
-        return CalendarRange.days(v.view, if (v.view == CalView.SCHEDULE) v.plan.day ?: shownDay() else v.anchor, settings.value.weekStart)
+        return CalendarRange.days(v.view, shownDay(), settings.value.weekStart)
     }
 
     /**
@@ -1345,7 +1345,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val v = _view.value
         // A day the Planning list holds already: it only scrolls there.
         if (v.view == CalView.SCHEDULE && day in v.plan.days(v.anchor)) {
+            _planTop.value = day
             _view.value = v.copy(plan = v.plan.copy(day = day), dayRequest = v.dayRequest + 1)
+            // A refresh may have let go of its weeks since.
+            reloadIfNeeded()
             return
         }
         _view.update { it.copy(dayRequest = it.dayRequest + 1) }

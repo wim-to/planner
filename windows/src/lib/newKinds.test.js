@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineValue, initialKind, plusKind, newTaskDates, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, linkPickerLists, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineValue, initialKind, plusKind, newTaskDates, newTaskStartOnly, offeredKinds, plusDayInPlanning, taskFieldDefs, linkPickable, linkPickerLists, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Projecttijd, Taak, Routine and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'routine', 'timer']);
@@ -177,4 +177,10 @@ test('"+" makes it on today when shown, else on the day the view shows', () => {
   const later = ['2026-12-21', '2026-12-22', '2026-12-23'];
   assert.equal(plusDay(later, '2026-12-22', '2026-12-09'), '2026-12-22');
   assert.equal(plusDay(later, '2026-12-09', '2026-12-09'), '2026-12-21');
+});
+
+test('"+" in Planning goes by what is on screen, not by where the list begins (audit 2026-12-29, round 7)', () => {
+  assert.equal(plusDayInPlanning('2026-11-02', '2026-11-02', '2026-12-09', true), '2026-12-09');
+  assert.equal(plusDayInPlanning('2026-11-16', '2026-11-02', '2026-12-09', false), '2026-11-16');
+  assert.equal(plusDayInPlanning(null, '2026-12-22', '2026-12-09', false), '2026-12-22');
 });

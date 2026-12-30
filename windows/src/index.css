@@ -924,6 +924,7 @@ select.input {
 }
 .grid-head {
     display: grid;
+    flex: none;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
 }
@@ -1011,6 +1012,11 @@ select.input {
 .cal-grid .grid-head {
     border-bottom: 0;
 }
+/* A drag over it makes something: without this it selects the text, which then stops the next one. */
+.cal-grid {
+    user-select: none;
+    -webkit-user-select: none;
+}
 .cal-grid .scroller {
     border-top: 1px solid var(--border);
 }
@@ -1095,9 +1101,8 @@ select.input {
     overflow-y: hidden;
     scrollbar-gutter: stable;
 }
-/* A long row scrolls by itself, so the hours stay in view (audit 2026-12-23, round 7). */
+/* A long row scrolls by itself, so the hours stay in view (audit 2026-12-23, round 7); its height: allDayRoom. */
 .allday {
-    max-height: 40vh;
     overflow-y: auto;
 }
 .day-head {
@@ -1570,6 +1575,7 @@ select.input {
 }
 .ghost-sel {
     position: absolute;
+    user-select: none;
     left: 2px;
     right: 8px;
     background: color-mix(in srgb, var(--accent) 25%, transparent);
@@ -4425,8 +4431,8 @@ fieldset > legend.section-title {
     flex: 1;
 }
 /* A planned routine looks like a planned task (Wim, 2026-12-14): the block, chip and Planning item
-   keep their own shape, dashed as a task's; only the icon and the state mark differ. A missed one fades as a
-   past one, never red (Wim, 2026-12-20). */
+   keep their own shape, dashed as a task's; only the icon and the state mark differ. A missed one is
+   never red (Wim, 2026-12-20). */
 .routine-block .bt,
 .routine-chip {
     display: flex;

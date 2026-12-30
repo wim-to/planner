@@ -615,7 +615,8 @@ export const useStore = create((set, get) => {
   // A view or date change loads only when the shown days are not loaded yet; close to the edge of
   // what is loaded, the weeks beyond are loaded meanwhile.
   const loadShown = () => {
-    if (rangeInside(shownRange(), get().loadedRange)) {
+    const { loadedRange, eventsKnown } = get();
+    if (rangeInside(shownRange(), loadedRange) && (!eventsKnown || rangeInside(shownRange(), eventsKnown))) {
       if (!prefetching && nearEdge(shownRange(), get().loadedRange)) {
         prefetching = true;
         Promise.all([get().loadEvents({ quiet: true, ahead: true }), get().loadTime({ ahead: true })]).finally(() => (prefetching = false));
@@ -654,6 +655,8 @@ export const useStore = create((set, get) => {
     resetLoadParts: () => set({ loadParts: {} }),
     // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
     loadedRange: null,
+    /** The part a calendar has answered for: other days are asked for again when shown, and the calendar says it. */
+    eventsKnown: null,
     // Google Contacts as guest suggestions (lib/contacts.js), every Google account together. Kept
     // in memory only, never in the offline copy. `reauth`: the main sign-in lacks the contacts scopes.
     contacts: { list: [], reauth: false },
@@ -802,6 +805,7 @@ export const useStore = create((set, get) => {
         cu: cuCache(cache.cu),
         events: followZone(cache.events || [], cache.zone),
         loadedRange: cache.loadedRange || null,
+        eventsKnown: cache.loadedRange || null,
         entries: cache.entries || [],
         recent: { list: cache.recent || [], loading: false, error: null },
         togglEntries: cache.togglEntries || [],
@@ -1256,6 +1260,7 @@ export const useStore = create((set, get) => {
         eventErrors: {},
         loadingEvents: false,
         loadedRange: null,
+        eventsKnown: null,
         tasks: {},
         doneTasks: { key: null, list: [], loading: false },
         togglEntries: [],
@@ -1533,6 +1538,9 @@ export const useStore = create((set, get) => {
         } else events.push(...res.list);
       }
       const span = spanAfter(from, to, fresh);
+      // Nothing answered (offline, Google is down): the planned tasks show, but these days' events are not known.
+      const answered = results.some((res) => !res.error);
+      const eventsKnown = !answered ? get().eventsKnown : fresh ? { from, to } : loadedSpan(get().eventsKnown, from, to);
       const key = (e) => `${e.calId}|${e.id}`;
       let all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key });
       if (soon) {
@@ -1545,7 +1553,7 @@ export const useStore = create((set, get) => {
         }
         all = mergeLoaded(all, withBusyTitles(coming, calendars, t('event.busy')), soon.from, soon.to, { from: -Infinity, to: Infinity }, { key });
       }
-      set({ events: withQueuedEvents(all, get().events), eventErrors, loadingEvents: false, loadedRange: span });
+      set({ events: withQueuedEvents(all, get().events), eventErrors, loadingEvents: false, loadedRange: span, eventsKnown });
       triedAt.events = Date.now();
     },
 

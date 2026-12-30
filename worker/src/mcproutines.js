@@ -7,6 +7,7 @@ import {
   LOG_DAYS,
   countProgress,
   countedMoment,
+  canDeleteLog,
   dayEntry,
   daysLeft,
   LOG_PAGES,
@@ -348,8 +349,9 @@ export function routineTools({ ToolError }) {
         after = { ...planned, state: 'done', count: amount };
       } else if (state === 'done') after = before ? { ...before, count: before.count + amount } : { routine: id0, day: today, time: null, state: 'done', count: amount };
       else {
-        // A ticked planned moment is a page of its own.
-        before = before || d.logs.find((l) => String(l.routine).replace(/-/g, '') === id0 && l.day === today && l.state === 'done') || null;
+        // A ticked planned moment is a page of its own. What Health Connect counted stays; more on its page can go.
+        const pages = [before, ...d.logs.filter((l) => String(l.routine).replace(/-/g, '') === id0 && l.day === today && l.state === 'done')].filter(Boolean);
+        before = pages.find((l) => canDeleteLog(l) || l.count - amount >= l.hc.length) || pages[0] || null;
         if (!before || before.count < 1) throw new ToolError(`Nothing of "${r.name}" is counted today.`);
         after = before.count > amount ? { ...before, count: before.count - amount } : null;
         // Another planned moment of today is a page of its own.
@@ -370,6 +372,8 @@ export function routineTools({ ToolError }) {
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
       }
     }
+    // The apps never take back what Health Connect ticked off either.
+    if (state !== 'done' && before && !canDeleteLog(before) && !(after && after.state === 'done' && after.count >= before.hc.length)) throw new ToolError(`Health Connect ticked off "${r.name}": that can't be taken back here.`);
     const { id, left, note: stockNote } = await writeLog(d, r, before, after);
     let note = [stockNote, more].filter(Boolean).join(' ');
     if (planned && r.period === 'day') {

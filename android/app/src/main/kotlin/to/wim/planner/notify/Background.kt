@@ -211,7 +211,8 @@ object Background {
         }
         if (!app.foreground) {
             val (from, to) = app.repository.aheadWindow()
-            app.repository.refresh(from, to, manual = toggl)
+            // Everything kept: Planning can hold a long stretch when the app comes back.
+            app.repository.refresh(from, to, manual = toggl, keepAll = true)
         } else {
             app.repository.refreshAhead()
         }
@@ -273,7 +274,7 @@ object Background {
             // timer is called gone, and its notification stays when that can't be told now.
             val told = kotlinx.coroutines.withTimeoutOrNull(ASK_MS) {
                 val (from, to) = repo.aheadWindow()
-                repo.refresh(from, to)
+                repo.refresh(from, to, keepAll = true)
                 repo.state.value.errors.isEmpty()
             }
             known = running()

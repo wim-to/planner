@@ -251,4 +251,21 @@ class WidgetDataTest {
         assertEquals(listOf(1L), WidgetData.perDay(short, listOf(change), now, zone) { true })
         assertEquals(1L, WatchData.weekMinutes(short, from - 14 * Dates.DAY, now + Dates.DAY, change, 1, now, zone))
     }
+
+    @Test
+    fun `something with times of a day or longer stands above the hours, a time slot doesn't`() {
+        val trip = AgendaItem("trip", "trip", at("19:30", day.minusDays(1)), at("19:00", day.plusDays(2)), false, null)
+        assertTrue(WidgetData.aboveHours(trip))
+        assertTrue(WidgetData.aboveHours(item("dag", "00:00", "00:00", allDay = true)))
+        assertFalse(WidgetData.aboveHours(trip.copy(slot = true)))
+        assertFalse(WidgetData.aboveHours(item("a", "10:00", "11:00")))
+        assertEquals(listOf("a"), WidgetData.blocks(listOf(trip, item("a", "10:00", "11:00")), day, zone).map { it.item.key })
+    }
+
+    @Test
+    fun `how full a day is counts only that day's hours, without what stands above them`() {
+        val night = AgendaItem("n", "n", at("22:00", day.minusDays(1)), at("02:00"), false, null)
+        val trip = AgendaItem("trip", "trip", at("19:30", day.minusDays(1)), at("19:00", day.plusDays(2)), false, null)
+        assertEquals(180L, WidgetData.load(listOf(night, trip, item("a", "10:00", "11:00")), day, zone))
+    }
 }

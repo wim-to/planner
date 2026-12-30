@@ -108,6 +108,19 @@ test('a moment planned later in the day is missed an hour after its planned time
   assert.deepEqual(momentStates(pills, day(14), later, at('14T12:01')).map((s) => s.state), ['missed', 'open']);
 });
 
+test('planned for the whole day: missed only after that day, and never at its usual time (audit 2026-12-29, round 7)', () => {
+  const whole = [{ ...done('r1', 14, null), state: 'planned' }];
+  assert.deepEqual(momentStates(pills, day(14), whole, at('14T19:00')).map((s) => s.state), ['planned', 'open']);
+  assert.deepEqual(momentStates(pills, day(14), whole, at('15T07:00')).map((s) => s.state), ['missed', 'missed']);
+  const next = nextOccurrence(pills, whole, at('14T19:00'));
+  assert.deepEqual([next.time, next.state], [null, 'planned']);
+  // A tick-off is about the moment whose time it is, else about the whole-day one.
+  const tick = (hhmm) => nextMoment(momentStates(pills, day(14), whole, at(`14T${hhmm}`)), at(`14T${hhmm}`)).time;
+  assert.deepEqual(['06:00', '12:00', '19:30', '21:30'].map(tick), ['08:00', '08:00', '20:00', '20:00']);
+  const past = pastOccurrences(pills, whole, at('15T07:00'), day(14), 8);
+  assert.deepEqual(past.map((m) => [m.time, m.state]), [['20:00', 'missed'], [null, 'missed']]);
+});
+
 test('count routines: progress in the period, the day page a +1 adds to', () => {
   const logs = [done('r3', 14, null, 1), done('r3', 16, null, 1), done('r3', 13, null, 2), done('r2', 14, null, 5)];
   assert.deepEqual(countProgress(sport, day(16), logs, 1), { done: 2, target: 3, from: '2026-12-14', to: '2026-12-21' });

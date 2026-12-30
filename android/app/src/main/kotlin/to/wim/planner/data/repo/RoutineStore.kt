@@ -1100,7 +1100,7 @@ class RoutineStore(
             return tickTurns.of(routine).withLock {
                 val page = (pageNow(m) ?: ownPage(m))?.takeIf { !RoutineEvents.isEventLog(it) && it.state != "planned" } ?: return@withLock null
                 writeLog(routine, page, null)
-                suspend { tickTurns.of(routine).withLock { writeLog(routine, null, page) }; Unit }
+                suspend { tickTurns.of(routine).withLock { writeLog(routine, null, page, back = true) }; Unit }
             }
         }
         return tickMoment(m, state)

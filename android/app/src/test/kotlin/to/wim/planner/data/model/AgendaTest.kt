@@ -88,6 +88,13 @@ class AgendaTest {
     }
 
     @Test
+    fun `upcoming shows the last hours of an out of office that stood for whole days (audit 2026-12-29, round 7)`() {
+        val away = CalEvent("work", "away", "Weg", start = at("15:00"), end = at("12:00", day.plusDays(2)), eventType = StatusEvents.AWAY)
+        val i = input(listOf(away), emptyList())
+        assertEquals(listOf(day to false, day.plusDays(1) to true, day.plusDays(2) to false), Agenda.upcoming(at("08:00"), 5, i, membership(i), settings, zone).map { it.first to it.second.single().allDay })
+    }
+
+    @Test
     fun `next is the first timed item that has not ended`() {
         val i = input(listOf(event("a", "09:00", "10:00"), event("b", "13:00", "14:00")), emptyList())
         assertEquals("work|a", Agenda.next(at("09:30"), i, membership(i), settings, zone)?.key)

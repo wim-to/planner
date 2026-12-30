@@ -404,6 +404,17 @@ class RoutineStoreTest {
         assertEquals(log.id, s.state.value.logs.single().id)
     }
 
+    @Test fun `undo of back to open brings the same page back, with when it was ticked off (audit 2026-12-29, round 7)`() = runBlocking {
+        val s = store()
+        val r = withRoutine(s, Routine(name = "Pil", times = listOf("08:00")))
+        s.tick(r)
+        val log = s.state.value.logs.single()
+        val undo = s.setState(r, CalMoment("x", log.day, r, log.time, "done", log), "open")!!
+        assertEquals(emptyList<RoutineLog>(), s.state.value.logs)
+        undo()
+        assertEquals(listOf(log), s.state.value.logs)
+    }
+
     /** Found by the audit of 2026-12-22 (round 12): "Done" on a reminder of 23:00, tapped after midnight, wrote nothing. */
     @Test fun `a reminder is ticked off on its own day, also after midnight`() = runBlocking {
         var at = LocalDateTime.of(2026, 12, 14, 22, 0)

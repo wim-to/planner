@@ -587,9 +587,9 @@ export function momentStates(routine, day, logs, now = new Date()) {
     const log = picked[i];
     if (log && (log.state === 'done' || log.state === 'skipped')) return { time, state: log.state, log };
     let late = key < today;
-    if (key === today && log?.state === 'planned' && log.time) {
-      // Planned at its own time (later than the moment, say): late an hour after that time.
-      late = nowMin >= minutes(log.time) + MISSED_AFTER_MIN;
+    if (key === today && log?.state === 'planned') {
+      // Planned at its own time (later than the moment, say): late an hour after that time; for the whole day: only after it.
+      late = !!log.time && nowMin >= minutes(log.time) + MISSED_AFTER_MIN;
     } else if (key === today && time) {
       const next = moments[i + 1];
       late = nowMin >= minutes(time) + MISSED_AFTER_MIN || (!!next && nowMin >= minutes(next));
@@ -1030,8 +1030,8 @@ export function planSections(routines, logs, group = 'period', now = new Date(),
 /**
  * The moment of today a tick-off [now] is about, or null when all are done: the one whose time has
  * come (or without a time), else one that comes within MISSED_AFTER_MIN, else the last one missed (the
- * pill of 08:00 ticked at 09:10 is not the one of 20:00), else the first still to come. A planned
- * moment counts at its time in the calendar. Android: Routines.nextMoment.
+ * pill of 08:00 ticked at 09:10 is not the one of 20:00), else one planned for the whole day, else the
+ * first still to come. A planned moment counts at its time in the calendar. Android: Routines.nextMoment.
  */
 export function nextMoment(states, now = new Date()) {
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -1039,9 +1039,10 @@ export function nextMoment(states, now = new Date()) {
     const time = (s.state === 'planned' && s.log?.time) || s.time;
     return time ? minutes(time) : 0;
   };
-  const left = states.filter((s) => s.state === 'open' || s.state === 'planned').sort((a, b) => at(a) - at(b));
+  const isWhole = (s) => !!s.time && s.state === 'planned' && !s.log?.time;
+  const left = states.filter((s) => (s.state === 'open' || s.state === 'planned') && !isWhole(s)).sort((a, b) => at(a) - at(b));
   if (left.length && at(left[0]) <= nowMin + MISSED_AFTER_MIN) return left[0];
-  return states.findLast((s) => s.state === 'missed') || left[0] || null;
+  return states.findLast((s) => s.state === 'missed') || states.find(isWhole) || left[0] || null;
 }
 
 /** "+01:00" for [date] in this device's time zone. */
@@ -1070,6 +1071,8 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
   const key = ymd(day);
   const out = [];
   const today = ymd(now);
+  // What is planned stands where it was planned: without a time that is the whole day, not the routine's own time.
+  const planned = (l) => !!l && (l.state === 'planned' || !!l.event);
   for (const r of routines) {
     if (r.paused) continue;
     const id = String(r.id).replace(/-/g, '');
@@ -1080,7 +1083,7 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
       momentStates(r, day, logs, now).forEach((m, i) => {
         if (m.log) used.add(m.log.id);
         if (!(always || (m.log && (m.log.state === 'planned' || m.log.event)))) return;
-        out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
+        out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: planned(m.log) ? m.log.time || null : (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
       });
     }
     // Planned on a day the routine is not due, or a counted routine planned at a time.
@@ -1343,7 +1346,8 @@ function momentsOf(r, day, states, logs, today) {
   const key = ymd(day);
   const used = new Set(states.map((s) => s.log?.id).filter(Boolean));
   const own = states.map((s) => {
-    const time = (s.log && s.log.time) || s.time || null;
+    // Planned for the whole day: it has no time, also not the routine's own.
+    const time = s.log?.state === 'planned' || s.log?.event ? s.log.time || null : (s.log && s.log.time) || s.time || null;
     return { id: `rt:${s.log?.id || `${r.id}|${key}|${s.time || ''}`}`, day: key, routine: r, time, state: s.state, log: s.log || null };
   });
   const extra = logs

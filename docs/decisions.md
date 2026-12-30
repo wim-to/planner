@@ -1,5 +1,27 @@
 # Technical decisions
 
+## 2026-12-29: What isn't loaded is never shown as empty or counted
+
+Found in the second audit round of the evening.
+
+- **This week's tracked time always comes along** with a load on the phone (`LoadedSpan.withNow`), whatever weeks the calendar shows: Tijd, the
+  widgets and the watch count it. Before, a refresh far away in Planning left them without it.
+- **Days that no calendar has answered for are remembered** on the PC and the website (`eventsKnown`): the message on top says that they could not be
+  loaded, and they are asked for again when shown. Tasks planned there still show, as the app has those itself.
+- **A routine planned for a whole day has no time**, so it is missed only when that day is over. A reminder still comes at the routine's own time.
+- **The assistant's connector leaves alone what Health Connect ticked off**, as the apps do; one more of a counted routine can be added.
+
+## 2026-12-29: Items for several days move by the day they are held at
+
+Found in the audit after long events became bars above the hours. An all-day event already kept the day it was picked up on; a task did not.
+
+- **Tasks do the same now**, on every platform: held at their second day, they start one day before the day they are dropped on. An overdue
+  task shows on today and not on its own days, so it goes to the day it is dropped on.
+- **A task of a day or longer can't be dropped on the hours**, as such an event can't.
+- **A long press let go without moving changes nothing** on the phone, also for items without a menu.
+- **The stretch the time entries are loaded for is kept apart** (`entriesFrom`, `entriesTo`): Planning's further weeks bring events only,
+  and a week's total must never be too low.
+
 ## 2026-12-29: The hours without lines, the date beside the all-day items
 
 Wim finds Google Calendar's day view cleaner than ours and asked for the same idea in Dag, 3 dagen, Week and Maand; the mockup was agreed

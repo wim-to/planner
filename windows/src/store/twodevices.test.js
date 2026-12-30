@@ -185,7 +185,9 @@ test('a refused delete leaves the task in its slot', async () => {
 
 // ----- time entries -----
 const time = { db: 'd', date: 'Datum', status: 'Status', title: 'Name', running: 'Bezig', done: 'Klaar', roundingMinutes: 0, extraProps: [] };
-const ago = (m) => new Date(Math.floor(Date.now() / 60000) * 60000 - m * 60000);
+// One moment for the whole file: a test that crosses a minute would compare two different ones.
+const BASE = Math.floor(Date.now() / 60000) * 60000;
+const ago = (m) => new Date(BASE - m * 60000);
 const pageOf = (title, start, end, status) => ({
   id: 'p1',
   properties: { Name: { type: 'title', title: [{ plain_text: title }] }, Datum: { type: 'date', date: { start: start.toISOString(), end: end && end.toISOString() } }, Status: { type: 'status', status: { name: status } } },

@@ -17,6 +17,9 @@ object WidgetClock {
     /** The text size (in sp) for [size] sp in a place that has room for 1.3 times that, at the phone's [fontScale]. */
     fun capped(size: Float, fontScale: Float): Float = size * (MAX_SCALE / fontScale.coerceAtLeast(0.1f)).coerceAtMost(1f)
 
+    /** The height (dp) of a line of [size] sp text, at least [min]: it grows with the phone's [fontScale], so a large text is not cut. */
+    fun line(min: Float, size: Float, fontScale: Float): Float = maxOf(min, size * 1.25f * fontScale)
+
     /** How many whole lines of [line] dp fit in [height] dp, at least one. */
     fun lines(height: Float, line: Float): Int = (height / line).toInt().coerceAtLeast(1)
 
