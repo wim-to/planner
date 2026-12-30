@@ -323,10 +323,11 @@ if [ "$PART" = gallery ]; then
   adb shell settings put system font_scale 1.0
   sleep 3
   gallery idle --ez idle true
-  demo_start "view=week\ntheme=light\nlang=en\ndata=empty\n"
-  gallery empty
   demo_start "view=week\ntheme=light\nlang=nl\nbusy=12\n"
   gallery busy
+  # Last, as the demo's routines queue changes at every fresh start, which the app then calls offline.
+  demo_start "view=week\ntheme=light\nlang=en\ndata=empty\n"
+  gallery empty
   adb shell am start -n $ACT > /dev/null
   sleep 3
   finish
