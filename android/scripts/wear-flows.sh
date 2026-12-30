@@ -22,10 +22,10 @@ shot() {
   adb exec-out screencap -p > "$OUT/shots/$FLOW-$1.png"
   result OK "$1" "picture" "$FLOW-$1.png"
 }
-# seed [data]: the watch gets the demo data (full, idle, empty or signedout) and the app restarts.
+# seed [data] [language]: the watch gets the demo data (full, idle, empty or signedout) and the app restarts.
 seed() {
   adb shell am force-stop $PKG
-  adb shell am start -W -n $DEMO ${1:+--es data $1} > /dev/null
+  adb shell am start -W -n $DEMO ${1:+--es data $1} ${2:+--es lang $2} > /dev/null
   sleep 2
 }
 # open [screen]: the app on a screen (calendar, tasks, routines, time, timer, start, filter, task/<id>, item/<key>, routine/<key>).
@@ -91,6 +91,30 @@ for theme in round; do
   FLOW=signedout
   seed signedout
   open calendar; shot calendar
+  # The questions and the forms.
+  FLOW=ask
+  seed
+  adb shell am start -W -n $MAIN --es screen timer --es action stop > /dev/null; sleep 3; shot stop
+  seed
+  open calendar; for _ in 1 2 3 4 5 6 7 8; do up; done; shot calendar-end
+  # The "+" at the foot; it asks for the title at once: back to the form.
+  adb shell input tap 227 420; sleep 5; shot new-event-title; back; shot new-event; up; shot new-event-scrolled
+  # A small round watch, large text and the longest language together.
+  FLOW=small
+  adb shell wm size 384x384; adb shell settings put system font_scale 1.24; sleep 4
+  seed full de
+  open calendar;  shot calendar; up; shot calendar-scrolled; up; shot calendar-scrolled-2
+  open tasks;     shot tasks
+  open routines;  shot routines
+  open time;      shot time
+  open timer;     shot timer
+  open routine/r1; shot routine
+  open item/ev:roadmap;  shot item-invite
+  open item/ev:vakantie; shot item-whole-days
+  open filter;    shot filter
+  seed empty de
+  open calendar;  shot empty
+  adb shell wm size reset; adb shell settings put system font_scale 1.0
 done
 
 FLOW=health

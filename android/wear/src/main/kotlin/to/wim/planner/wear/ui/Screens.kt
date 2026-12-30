@@ -449,13 +449,13 @@ internal fun ListScreen(edge: (@Composable () -> Unit)? = null, centered: Boolea
 }
 
 internal fun TransformingLazyColumnScope.header(maxLines: Int = 1, text: @Composable () -> String) {
-    item { ListHeader { Text(text(), maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } }
+    item { ListHeader(fit(), transformation = morph()) { Text(text(), maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } }
 }
 
 /** The name of a part of a list (a day, a deadline group, a section): in primary, [late] in the error colour, as on the phone. */
 internal fun TransformingLazyColumnScope.sectionHeader(late: Boolean = false, text: @Composable () -> String) {
     item {
-        ListHeader {
+        ListHeader(fit(), transformation = morph()) {
             Text(text(), color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -702,7 +702,7 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
             val worked = (if (today) snapshot.workedMinutes else 0) + (running?.let { WatchView.runningMinutes(it.start, midnight, now) } ?: 0)
             item {
                 // One heading: today's time and the week's right under it.
-                ListHeader {
+                ListHeader(fit(), transformation = morph()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.worked_today, WatchView.duration(worked, hourShort())), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         snapshot.weekMinutes?.let { week ->

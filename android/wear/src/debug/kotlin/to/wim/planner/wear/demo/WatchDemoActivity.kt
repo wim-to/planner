@@ -22,7 +22,7 @@ import to.wim.planner.wear.WatchStore
 /**
  * Debug builds only: gives the watch app made-up data as if the phone had sent it, so the
  * emulator tests can take pictures of every watch screen without a phone
- * (`adb shell am start -n <package>/to.wim.planner.wear.demo.WatchDemoActivity [--es data empty|idle]`).
+ * (`adb shell am start -n <package>/to.wim.planner.wear.demo.WatchDemoActivity [--es data empty|idle] [--es lang de]`).
  * The same people and projects as the phone's demo (DemoSeed.kt).
  */
 class WatchDemoActivity : Activity() {
@@ -34,7 +34,7 @@ class WatchDemoActivity : Activity() {
             "idle" -> demo().copy(running = null)
             else -> demo()
         }
-        WatchStore.receive(this, WatchCodec.encode(snapshot))
+        WatchStore.receive(this, WatchCodec.encode(snapshot.copy(lang = intent.getStringExtra("lang") ?: snapshot.lang)))
         finish()
     }
 
