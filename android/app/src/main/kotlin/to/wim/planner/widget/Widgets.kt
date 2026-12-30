@@ -530,10 +530,9 @@ private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean) {
  * The event going on now sits in a tonal block with "Nu" (no countdown that would go stale).
  */
 @Composable
-private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: PlannerSettings) {
+private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: PlannerSettings, modifier: GlanceModifier = GlanceModifier.fillMaxWidth()) {
     val ctx = LocalContext.current
-    // Several all-day events on one line open their day, which lists them all.
-    val target = if (a.more > 0) "day:$day" else targetOf(a)
+    val target = targetOf(a)
     val title = a.title.ifBlank { ctx.getString(R.string.no_title) }
     val muted = GlanceTheme.colors.onSurfaceVariant
     when (WidgetLine.of(a, day, zone)) {
@@ -552,16 +551,15 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
             }
             Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 1)
         }
-        WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
+        WidgetLine.Kind.ALL_DAY -> Row(modifier.padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
             Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
             Spacer(GlanceModifier.width(8.dp))
             Column(GlanceModifier.defaultWeight()) {
-                // The list's scrollbar lies over the end of the row: "+2" and a time keep clear of it.
-                Row(GlanceModifier.fillMaxWidth().padding(end = if (a.more > 0 || !a.allDay) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The list's scrollbar lies over the end of the row: a time keeps clear of it.
+                Row(GlanceModifier.fillMaxWidth().padding(end = if (!a.allDay) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                     KindMark(a)
                     Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                     if (!a.allDay) Text(Format.range(ctx.resources, a, day), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 1)
-                    if (a.more > 0) Text(ctx.getString(R.string.all_day_more, a.more), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 }
                 InnerTasks(a, settings)
             }
@@ -648,43 +646,31 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
     }
 }
 
-/** The space above a list of days: the frame's padding, the title row and the gap under it, in dp. */
-private const val LIST_TOP = 2 * 12f + 48f + 6f
-
-/** The height of a line of text for its size: a text view keeps space above and under the letters (measured on a phone). */
-private const val TEXT_LINE = 1.45f
-
-/** About how high an [AgendaLine] is, in dp, with the phone's font size [scale]: enough to tell how much is in view. */
-private fun lineHeight(a: AgendaItem, day: LocalDate, now: Long, scale: Float): Float {
-    fun text(sp: Float) = sp * TEXT_LINE * scale
-    val inner = a.tasks.size * WidgetClock.line(17f, 12f, scale)
-    return when (WidgetLine.of(a, day, zone)) {
-        WidgetLine.Kind.TASK -> maxOf(24f, text(13f))
-        WidgetLine.Kind.ALL_DAY -> 6f + maxOf(18f, text(14f) + inner)
-        WidgetLine.Kind.EVENT -> (if (WidgetData.ongoing(a, now)) 12f else 6f) + maxOf(32f, text(14f) + text(12f) + inner)
-    }
-}
-
 /**
- * Days with their items under a heading each (today without one), or a line saying nothing is planned. The
- * all-day events take a part of the visible height, the rest folds ([WidgetData.foldToFit]).
+ * Days with their items under a heading each (today without one), or a line saying nothing is planned. All-day
+ * events stand two beside each other ([WidgetData.rows]). [width]: of the list, in dp.
  */
 @Composable
-private fun DayList(all: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
+private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, width: Float, modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
     val ctx = LocalContext.current
     val ids = WidgetData.ListIds()
     val scale = ctx.resources.configuration.fontScale
-    val days = WidgetData.foldToFit(
-        all.map { it.second }, LocalSize.current.height.value - LIST_TOP,
-        head = { i -> if (all[i].first == today) 0f else 12f + 12f * TEXT_LINE * scale },
-        height = { i, a -> lineHeight(a, all[i].first, now, scale) },
-    ).mapIndexed { i, items -> all[i].first to items }
     LazyColumn(modifier) {
         if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
         days.forEachIndexed { i, (d, items) ->
             if (d != today) item(ids.id("day:$d")) { DayHeading(d, today, i == 0) }
-            val rowIds = items.map { ids.id("item:$d:${it.key}") }
-            items(items.size, itemId = { rowIds[it] }) { j -> AgendaLine(items[j], d, now, settings) }
+            val rows = WidgetData.rows(items, width, scale)
+            val rowIds = rows.map { ids.id("item:$d:${it.first().key}") }
+            items(rows.size, itemId = { rowIds[it] }) { j ->
+                val row = rows[j]
+                if (row.size == 1) AgendaLine(row.first(), d, now, settings)
+                else Row(GlanceModifier.fillMaxWidth()) {
+                    row.forEachIndexed { k, a ->
+                        if (k > 0) Spacer(GlanceModifier.width(6.dp))
+                        AgendaLine(a, d, now, settings, GlanceModifier.defaultWeight())
+                    }
+                }
+            }
         }
         tail?.invoke(this, ids)
     }
@@ -766,7 +752,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), titleAction = Widgets.open(ctx, PlaceTargets.CALENDAR))
             Spacer(GlanceModifier.height(6.dp))
-            DayList(days, today, now, settings)
+            DayList(days, today, now, settings, LocalSize.current.width.value - 24f)
         }
     }
 }
@@ -812,7 +798,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), titleAction = Widgets.open(ctx, PlaceTargets.CALENDAR))
             Spacer(GlanceModifier.height(6.dp))
             if (!WidgetData.sideBySide(LocalSize.current.width.value)) {
-                DayList(days, today, now, settings) { ids ->
+                DayList(days, today, now, settings, LocalSize.current.width.value - 24f) { ids ->
                     item(ids.id("due")) { DueHeading(top = false, count = count) }
                     if (due.isEmpty()) item(ids.id("due:none")) { Muted(ctx.getString(R.string.widget_no_due)) }
                     due.forEach { g ->
@@ -824,7 +810,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
             } else {
                 // Agenda left and tasks right, each column scrolling on its own (Wim, 2026-12-14).
                 Row(GlanceModifier.fillMaxSize()) {
-                    DayList(days, today, now, settings, GlanceModifier.defaultWeight().fillMaxHeight())
+                    DayList(days, today, now, settings, (LocalSize.current.width.value - 24f - 16f) / 2, GlanceModifier.defaultWeight().fillMaxHeight())
                     Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                         DueHeading(top = true, count = count)
