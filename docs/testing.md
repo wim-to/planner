@@ -91,6 +91,11 @@ watch on Wear OS 6.1): the watch app gets made-up data as if the phone had sent 
 `WatchDemoActivity`; also idle, empty and signed out) and every screen and tile is pictured, with a crash
 check. Results on the branch `emulator-results/wear/<branch>`.
 
+A fourth kind, **Pictures of every screen** (`scripts/looks-flows.sh`), checks nothing: it is for a visual review. It runs
+only when `looks` is chosen under "Run only one part", never with the others, and walks through every screen in demo mode on six
+looks at once: a phone, dark, with German and large text, on its side, a tablet and a tablet upright. The pictures, and a
+`missing.txt` with what it could not reach, are on the branch `emulator-results/looks/<branch>`, a folder per look.
+
 A third job, **Notifications on Android 17** (`scripts/notify-flows.sh`, Android 17.0 and 17.2 on a Pixel 6),
 shows reminders of every kind the way the alarm does (a broadcast to `ReminderReceiver` through
 `adb root`), several of a kind so Android bundles them, and pictures the shade collapsed and with

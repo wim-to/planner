@@ -52,8 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
@@ -740,6 +742,18 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
             Text(stringResource(R.string.routine_last4), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.padding(top = 4.dp))
             FlowRow(maxItemsInEachRow = 7, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // The columns are days of the week, the last cell is today. Each cell names its own day to a screen reader.
+                cells.take(7).forEach { c ->
+                    Text(
+                        Format.dayLetter(LocalDate.parse(c.day)),
+                        Modifier.width(20.dp).clearAndSetSemantics {},
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
                 cells.forEach { c ->
                     val day = LocalDate.parse(c.day)
                     GridCell(c.state, "${Format.date(day)}: ${stringResource(dayStateName(c.state))}")
