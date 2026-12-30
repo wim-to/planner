@@ -23,7 +23,9 @@ object WidgetBudget {
     const val ROUTINE_ROW = 5_300
 
     private const val EVENT = 4_300
-    private const val ALL_DAY = 3_400
+
+    /** With half of the row that holds two of them ([to.wim.planner.data.model.WidgetData.rows]): that part is an estimate. */
+    private const val ALL_DAY = 3_900
     private const val TASK = 3_000
     private const val INNER_TASK = 1_700
 

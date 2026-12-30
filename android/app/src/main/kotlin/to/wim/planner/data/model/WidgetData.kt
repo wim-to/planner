@@ -210,51 +210,22 @@ object WidgetData {
     fun ongoing(item: AgendaItem, now: Long): Boolean = !item.allDay && item.start <= now && item.end > now
 
     /**
-     * The days of a list that scrolls, with the all-day events folded so that what has a time, tasks and routines get most of
-     * the [room] in view: on each day they take at most a third of it ([ALL_DAY_SHARE]), one line at least, and the rest is
-     * "+N" (Wim, 2026-12-30: three all-day lines and one appointment of four). Less still where it takes that to see the first
-     * of the others. Days that fit whole from the top don't fold, and nothing does where folding doesn't bring one of the
-     * others into view: "+2" with no appointment in sight hid them for nothing (Wim, 2026-12-29). More room never means
-     * fewer lines. [height]: of a line of day number i, [head]: of its heading.
+     * The rows of a day in a list that scrolls: its all-day events two beside each other, as in Dag, all else on a row of its own
+     * (Wim, 2026-12-30: nothing folds there, what doesn't fit is a scroll away). The last of an odd number has the whole row, and so has one
+     * with tasks under it. In a list less than [PAIR_WIDTH] dp [wide] (more with a larger font, [scale]) half a row has no room for a title:
+     * one on each row.
      */
-    fun foldToFit(days: List<List<AgendaItem>>, room: Float, head: (Int) -> Float, height: (Int, AgendaItem) -> Float): List<List<AgendaItem>> {
-        val first = days.indexOfFirst { d -> d.any { !it.allDayEvent } }
-        if (first < 0) return days
-        fun inView(list: List<List<AgendaItem>>): Boolean {
-            var y = 0f
-            for (i in 0..first) {
-                y += head(i)
-                for (a in list[i]) {
-                    y += height(i, a)
-                    if (!a.allDayEvent) return y <= room
-                }
-            }
-            return false
+    fun rows(items: List<AgendaItem>, wide: Float, scale: Float): List<List<AgendaItem>> {
+        val rows = mutableListOf<List<AgendaItem>>()
+        fun half(a: AgendaItem) = a.allDayEvent && a.tasks.isEmpty()
+        for (a in items) {
+            val beside = rows.lastOrNull()?.singleOrNull()?.takeIf { wide >= PAIR_WIDTH * scale && half(it) && half(a) }
+            if (beside != null) rows[rows.lastIndex] = listOf(beside, a) else rows += listOf(a)
         }
-        if (!inView(days.map { Agenda.foldAllDay(it) })) return days
-        // As few folded as it takes to see the first of the others; then each day keeps to its share. Worked out apart, so
-        // neither ever takes back a line in a taller widget.
-        val lines = days.map { d -> d.count { it.allDayEvent } }.toIntArray()
-        fun fold() = days.mapIndexed { i, d -> Agenda.foldAllDay(d, lines[i]) }
-        while (!inView(fold())) {
-            val i = (0..first).filter { lines[it] > 1 }.maxByOrNull { lines[it] } ?: break
-            lines[i]--
-        }
-        var end = 0f
-        days.forEachIndexed { i, d ->
-            end += head(i)
-            d.forEach { end += height(i, it) }
-            if (end > room) {
-                var used = 0f
-                val share = d.filter { it.allDayEvent }.takeWhile { a -> used += height(i, a); used <= room * ALL_DAY_SHARE }.size
-                lines[i] = minOf(lines[i], share.coerceAtLeast(1))
-            }
-        }
-        return fold()
+        return rows
     }
 
-    /** The part of a list widget's visible height that a day's all-day events take before they fold. */
-    private const val ALL_DAY_SHARE = 1f / 3
+    private const val PAIR_WIDTH = 160f
 
     /** The first titles of a day for a Week row, and how many more there are; all-day events come last (Wim, 2026-12-29). */
     fun firstTitles(items: List<AgendaItem>, max: Int = 2): Pair<List<String>, Int> {
