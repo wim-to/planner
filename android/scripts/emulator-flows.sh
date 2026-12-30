@@ -325,6 +325,8 @@ if [ "$PART" = gallery ]; then
   gallery idle --ez idle true
   demo_start "view=week\ntheme=light\nlang=en\ndata=empty\n"
   gallery empty
+  demo_start "view=week\ntheme=light\nlang=nl\nbusy=12\n"
+  gallery busy
   adb shell am start -n $ACT > /dev/null
   sleep 3
   finish

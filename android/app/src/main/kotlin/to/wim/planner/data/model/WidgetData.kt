@@ -104,6 +104,9 @@ object WidgetData {
         return lanes(raw)
     }
 
+    /** Until which minute a block can grow down without covering another: the next start after its end, or midnight. */
+    fun freeUntil(b: Block, all: List<Block>): Int = all.filter { it.from >= b.to }.minOfOrNull { it.from } ?: (24 * 60)
+
     private fun lanes(sorted: List<Block>): List<Block> {
         val result = mutableListOf<Block>()
         var cluster = mutableListOf<Block>()

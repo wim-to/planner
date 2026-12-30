@@ -55,7 +55,7 @@ import kotlin.coroutines.resume
 
 /**
  * Debug builds only: draws every widget in the sizes people give them and keeps a picture of each in
- * `files/gallery`, without a launcher (docs/testing.md, "Emulator tests", part `widgets`). It holds the
+ * `files/gallery`, without a launcher (docs/testing.md, "Emulator tests", part `gallery`). It holds the
  * widgets as a launcher does, for which a computer has to allow it first:
  *
  *     adb shell appwidget grantbind --package <package> --user 0

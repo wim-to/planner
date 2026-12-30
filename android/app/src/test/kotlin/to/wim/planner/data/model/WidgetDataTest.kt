@@ -43,6 +43,13 @@ class WidgetDataTest {
     }
 
     @Test
+    fun `a short block can grow until the next one starts, not under one beside it`() {
+        val blocks = WidgetData.blocks(listOf(item("kort", "09:00", "09:15"), item("ernaast", "09:05", "10:00"), item("later", "09:30", "10:00")), day, zone)
+        assertEquals(9 * 60 + 30, WidgetData.freeUntil(blocks.first { it.item.key == "kort" }, blocks))
+        assertEquals(24 * 60, WidgetData.freeUntil(blocks.first { it.item.key == "later" }, blocks))
+    }
+
+    @Test
     fun `an item from the day before is clipped to midnight`() {
         val a = AgendaItem("n", "n", at("22:00", day.minusDays(1)), at("02:00"), false, null)
         val b = WidgetData.blocks(listOf(a), day, zone).single()

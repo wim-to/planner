@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An item in the Maand widget: its colour as an image behind it, so it can be tinted on every Android version. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingBottom="1dp">
+
+    <ImageView
+        android:id="@+id/chip_fill"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_alignTop="@+id/chip_row"
+        android:layout_alignBottom="@+id/chip_row"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_chip" />
+
+    <LinearLayout
+        android:id="@id/chip_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="2dp">
+
+        <ImageView
+            android:id="@+id/chip_icon"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
+            android:layout_marginEnd="2dp"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/chip_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:minHeight="13dp"
+            android:textSize="@dimen/widget_chip_text" />
+    </LinearLayout>
+</RelativeLayout>
