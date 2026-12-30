@@ -11,6 +11,12 @@
   announced; the PC and the website read the shown weeks again every minute, as before.
 - The offline copy holds these months too, on the device only.
 
+## 2026-12-30: All-day events take at most a third of a list widget
+
+- Folding only until the first appointment showed (3.32.1, below) left three all-day lines and one of four appointments in a small Planning
+  widget. A share of the height keeps most of it for appointments, tasks and routines at every size, and grows with
+  the widget, so a taller one still never folds more. It holds per day, so tomorrow's all-day events don't fill the rest either.
+
 ## 2026-12-30: Folding all-day events only where there is no room
 
 - Planning and Agenda en taken folded whenever that brought one more line into view. At some heights that was one appointment
