@@ -32,7 +32,8 @@ class RoutinesTile : Material3TileService(defaultColorScheme = tileColors) {
         val ctx = PhoneLook.context(this@RoutinesTile, snap)
         val open = snap?.let { WatchView.openRoutines(it) }.orEmpty()
         val layout = primaryLayout(
-            titleSlot = { text(ctx.resources.getQuantityString(R.plurals.routines_today, open.size, open.size).layoutString) },
+            // A count only when there is something to count.
+            titleSlot = { text((if (open.isEmpty()) ctx.getString(R.string.tile_routines) else ctx.resources.getQuantityString(R.plurals.routines_today, open.size, open.size)).layoutString) },
             mainSlot = {
                 if (open.isEmpty()) {
                     val note = when {

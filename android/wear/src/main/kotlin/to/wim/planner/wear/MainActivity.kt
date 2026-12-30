@@ -145,6 +145,8 @@ class MainActivity : ComponentActivity() {
         const val NOTICE = "notice:"
 
         fun task(id: String) = "task/$id"
+        /** An appointment, or Kalender when the watch no longer has it ([WatchView.noticeScreen]). */
+        fun event(key: String) = NOTICE + "event:" + key
         fun routine(key: String) = "routine/$key"
         fun start(kind: String, id: String) = "start:$kind:$id"
         /** A button ([WatchNotice.BUTTONS]) on a reminder's notification. */

@@ -1787,11 +1787,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until
   the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
   (every platform) "+N" counts all that is left out on that day. One-day items make room before a bar over several days, which would look wrong gone on one of its days; only where the bars alone are too many one makes room, on the full days only, so no day says "+N" while it has room (Wim, 2026-12-30; the all-day row of Week and 3 dagen too). In the **Planning** and
-  **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts) and
-  so that they take at most a third of it on each day, one line at least (Wim, 2026-12-30: appointments and tasks come first there);
-  less where it takes that to see the first appointment, task or routine. Days that fit whole from the top don't fold, and with
-  no appointment, task or routine in reach (today's are over, the next too far down) every all-day event keeps its line. A taller
-  widget never folds more than a lower one. The last line has "+N" and opens the day. The Month widget folds them too; the Week widget names them last.
+  **Agenda en taken** widgets, which scroll, nothing folds (Wim, 2026-12-30): all-day events stand two beside each other, as in Dag. The
+  last of an odd number, one with tasks under it, one with times over several days, and all of them in a list too narrow for two titles have the whole row. The Month widget folds them; the Week widget names them last.
 - **Beschikbaar has no sign in the calendar** (Wim, 2026-12-29, every platform): an event or time slot shown as free looks
   like any other; only its details say it.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the
@@ -2259,6 +2256,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
   An invitation's page on the watch has Ja / Nee / Misschien (your answer chosen); a tap asks
   "Antwoord versturen?" as on the phone, then the phone sends it (Google mails the organizer).
+  The next appointment (tile and complication) names its day when that is not today ("Morgen · 08:30–09:00"; the short complication has the
+  weekday over the time), and a tap opens that appointment. An appointment's page names all its days ("ma 7 dec – do 10 dec"). Signed out,
+  every tile says "Open Planner op je telefoon". Out of the phone's reach the watch itself leaves out days that have passed, today's
+  ended appointments and yesterday's worked time (2026-12-30).
   Kalender shows today and the next six days; Tijd also shows this week's logged time, only when the
   phone has the whole week loaded (Wim, 2026-12-09).
   New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of

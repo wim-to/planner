@@ -1,5 +1,14 @@
 # Technical decisions
 
+## 2026-12-30: The watch after the new calendar
+
+- **A whole day is a 32dp line on the watch.** Wim found all-day events too tall. They were meant to be 48dp since 2026-12-29, but Wear's
+  card keeps its own least height of 64dp whatever least height it is given, so nothing had changed on screen. A button with a set height
+  does it, as Material's compact button is 32dp. That is under the 48dp advised for a touch target; the line is as wide as the screen, and a
+  taller one was exactly the complaint. Whole-day tasks and routines follow, so a day's lines are alike.
+- **The next appointment names its day.** The tile and complication showed "08:30" in the evening for tomorrow's appointment.
+- **The watch drops what has passed by itself.** The phone does so when it sends, but out of its reach yesterday stayed on the watch.
+
 ## 2026-12-30: Planned tasks and routines are filled like appointments
 
 - Since the hours became soft blocks, the outline of tasks and routines was the hardest line on the screen, and Wim found it harsh.
@@ -21,6 +30,13 @@
 - Loaded weeks show at once. On the phone they are read again when they were last read over five minutes ago, or when a change elsewhere was
   announced; the PC and the website read the shown weeks again every minute, as before.
 - The offline copy holds these months too, on the device only.
+
+## 2026-12-30: List widgets show all-day events in two columns, without folding
+
+- Three rules for folding by height followed each other in two days (as far as something comes into view, until the first appointment, a third of the
+  list), and each looked wrong somewhere: on days further down one scrolls anyway, so "+1" there hid something for nothing (Wim). Two beside each other,
+  as in Dag, save half the lines without hiding any. The price is titles cut short in a narrow widget; Wim chose it over a plain list.
+- This replaces what the entries below say about the Planning and Agenda en taken widgets. The Month widget doesn't scroll and still folds.
 
 ## 2026-12-30: All-day events take at most a third of a list widget
 

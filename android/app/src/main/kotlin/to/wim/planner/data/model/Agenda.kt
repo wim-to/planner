@@ -26,7 +26,7 @@ data class AgendaItem(
     val routine: CalMoment? = null,
     /** An all-day item's place among the others of its day ([WholeDay.place]); null for one with a time. */
     val place: WholeDay.Place? = null,
-    /** How many other all-day events of its day share this widget line ([Agenda.foldAllDay]). */
+    /** How many other all-day events of its day make room for the rest in the Month widget ([Agenda.foldAllDay]). */
     val more: Int = 0,
 ) {
     /**
