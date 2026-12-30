@@ -9,6 +9,9 @@
   didn't fit was left out without a sign.
 - Nu and Tijd show a running Toggl timer, with its stop. They said "Geen timer actief" while one ran. A Toggl timer still has no notification.
 - A bar of the week in Tijd opens Tijd: the calendar it opened no longer shows tracked time.
+- Glance draws nothing when a widget has more than about 500 parts, which happened to a full Maand at its largest size. A day's titles
+  are one layout of their own now (`MonthTitles`, `widget_month_day.xml`), at most six lines.
+- A short item in Dag is as high as its title where nothing follows at once, so 15 minutes has a name too.
 - Emulator run `gallery` pictures every widget in many sizes without a launcher (`WidgetGalleryActivity`, debug builds only). It showed
   that removing any widget crashed Planner in the background.
 
