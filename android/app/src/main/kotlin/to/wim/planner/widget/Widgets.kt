@@ -113,6 +113,7 @@ import to.wim.planner.watch.WatchActions
 import to.wim.planner.notify.inAppLanguage
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.calendar.ItemMark
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.DarkColors
 import to.wim.planner.ui.theme.LightColors
@@ -642,12 +643,29 @@ private fun RoutineMark(m: to.wim.planner.data.model.CalMoment, settings: Planne
     TickMark(if (hex != null) hexColor(hex) else NEUTRAL, TickMarks.moment(m.state), RoutineIcons.of(m.routine.icon))
 }
 
-/** The list icon before a time slot's title; an event has none ([ItemKind]). */
+/** The list icon before a time slot's title, in a list whose tasks and routines have their tick circle; an event has none ([ItemKind]). */
 @Composable
-private fun KindMark(a: AgendaItem, size: androidx.compose.ui.unit.Dp = 13.dp) {
+private fun KindMark(a: AgendaItem) {
     if (ItemKind.of(a) != ItemKind.SLOT) return
-    Image(ImageProvider(R.drawable.ic_w_slot), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(iconTint(a.color)))
+    Image(ImageProvider(R.drawable.ic_w_slot), null, GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(iconTint(a.color)))
     Spacer(GlanceModifier.width(4.dp))
+}
+
+/** The icon before a title in a coloured block (Dag and Maand), as in the calendar: a time slot's list, a task's tick, a routine's own; an event has none ([ItemKind]). */
+@Composable
+private fun BlockMark(a: AgendaItem, settings: PlannerSettings, size: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp) {
+    val icon = a.routine?.let { RoutineIcons.of(it.routine.icon) } ?: ItemMark.icon(ItemKind.of(a)) ?: return
+    val color = a.routine?.let { m -> TickMarks.routineColor(m.routine, settings)?.let { hexColor(it) } ?: NEUTRAL } ?: hexColor(a.color)
+    val px = (size.value * LocalContext.current.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    Image(ImageProvider(IconBitmaps.of(icon, px)), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(iconTint(color)))
+    Spacer(GlanceModifier.width(gap))
+}
+
+/** The fill of a coloured block: a routine in its project's or category's colour (neutral without one), as in the calendar. */
+@Composable
+private fun blockTint(a: AgendaItem, settings: PlannerSettings, alpha: Float): ColorProvider {
+    val m = a.routine ?: return tint(a.color, WidgetLine.alpha(a, alpha))
+    return TickMarks.routineColor(m.routine, settings)?.let { tint(it, alpha) } ?: GlanceTheme.colors.surfaceVariant
 }
 
 /** The tasks in a time slot or meeting, a small line each with their project's dot. */
@@ -1180,12 +1198,14 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                     val more = if (allDay.size > 3) allDay.size - 2 else 0
                     allDay.take(if (more > 0) 2 else 3).forEachIndexed { i, a ->
                         if (i > 0) Spacer(GlanceModifier.width(4.dp))
-                        Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(if (a.routine != null) GlanceTheme.colors.surfaceVariant else tint(a.color, 0.28f)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
+                        Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(blockTint(a, settings, 0.28f)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (a.overdue && a.task != null) {
                                     Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                                     Spacer(GlanceModifier.width(4.dp))
                                 }
+                                // The old day already says it is a task.
+                                if (!a.overdue) BlockMark(a, settings, 11.dp, 3.dp)
                                 Text(a.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                             }
                         }
@@ -1220,12 +1240,12 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                         At(LABEL_DP + lane * b.lane, top) {
                             Box(
                                 GlanceModifier.width((lane - 2f).coerceAtLeast(4f).dp).height((h - 1f).dp).cornerRadius(6.dp)
-                                    .background(if (b.item.routine != null) GlanceTheme.colors.surfaceVariant else tint(b.item.color, WidgetLine.alpha(b.item, if (ongoing) 0.55f else 0.3f))).padding(horizontal = 4.dp)
+                                    .background(blockTint(b.item, settings, if (ongoing) 0.55f else 0.3f)).padding(horizontal = 4.dp)
                                     .clickable(Widgets.open(ctx, targetOf(b.item))),
                             ) {
                                 if (h >= 14f) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        KindMark(b.item, 11.dp)
+                                        BlockMark(b.item, settings, 11.dp, 3.dp)
                                         Text(b.item.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = if (h >= 30f) 2 else 1)
                                     }
                                 }
@@ -1567,7 +1587,10 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
                                 items.take(fit).forEach { a ->
                                     Box(GlanceModifier.fillMaxWidth().height(chip.dp).padding(horizontal = 1.dp)) {
                                         Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(tint(a.color, 0.3f)).padding(horizontal = 2.dp)) {
-                                            Text(a.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 9.sp), maxLines = 1)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                BlockMark(a, settings, 9.dp, 2.dp)
+                                                Text(a.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 9.sp), maxLines = 1)
+                                            }
                                         }
                                     }
                                 }

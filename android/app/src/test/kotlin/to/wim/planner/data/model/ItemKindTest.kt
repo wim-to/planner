@@ -3,17 +3,12 @@ package to.wim.planner.data.model
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import to.wim.planner.R
 import to.wim.planner.ui.calendar.ItemMark
 
 class ItemKindTest {
     private val event = CalEvent("work", "e", "Overleg", start = 0, end = 1)
     private val task = Task(id = "t", kind = SourceKind.NOTION, url = "", projectId = "p", sourceKey = "s", title = "Bellen")
-
-    @Test
-    fun `an appointment never has an icon, a slot and a routine always, a task when there is room`() {
-        assertEquals(listOf(false, true, false, true), ItemKind.entries.map { it.marked(narrow = true) })
-        assertEquals(listOf(false, true, true, true), ItemKind.entries.map { it.marked(narrow = false) })
-    }
 
     @Test
     fun `guests, out of office and a working location make no other kind`() {
@@ -26,10 +21,12 @@ class ItemKindTest {
     }
 
     @Test
-    fun `the calendar draws the same rule`() {
-        assertNull(ItemMark.icon(ItemMark.of(event, null, false), narrow = false))
-        assertEquals("AutoMirrored.Outlined.ListAlt", ItemMark.icon(ItemMark.of(event, null, true), narrow = true)?.name)
-        assertEquals("Outlined.TaskAlt", ItemMark.icon(ItemMark.of(null, task, false), narrow = false)?.name)
-        assertNull(ItemMark.icon(ItemMark.of(null, task, false), narrow = true))
+    fun `an appointment has no icon, a slot its list and a task its tick`() {
+        assertNull(ItemMark.icon(ItemMark.of(event, null, false)))
+        assertNull(ItemMark.label(ItemKind.EVENT))
+        assertEquals("AutoMirrored.Outlined.ListAlt", ItemMark.icon(ItemMark.of(event, null, true))?.name)
+        assertEquals("Outlined.TaskAlt", ItemMark.icon(ItemMark.of(null, task, false))?.name)
+        // Every kind but an appointment says what it is: the fill is the same for all (Wim, 2026-12-30). A routine draws its own.
+        assertEquals(listOf(R.string.kind_slot, R.string.kind_task), listOf(ItemKind.SLOT, ItemKind.TASK).map(ItemMark::label))
     }
 }

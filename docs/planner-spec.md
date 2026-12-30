@@ -785,8 +785,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   line (the same rule in the all-day row of Dag, 3 dagen and Week). A tap on a day (Android) or its
   number or "+N meer" (Windows/web) opens it in the day view. Android shows a rounded tile per day
   with events and time slots as chips filled in their colour (a time slot with the slot icon; Wim, 2026-12-09) and planned
-  tasks and routine moments outlined as in every other view (a plain surface with a border in their colour, a task with a
-  check icon, a routine with its icon; Wim, 2026-12-18), and has no list of the chosen day under the month
+  tasks and routine moments filled the same way, as in every other view (a task with a
+  check icon, a routine with its icon; Wim, 2026-12-30), and has no list of the chosen day under the month
   any more.
 - **Maand scrolls up and down** (Wim, Android 2026-12-24, the PC and the website 2026-12-28): five weeks fill the screen and the weeks go
   on without end both ways, so a week under the phone's toolbar and "+" can always be moved clear of them.
@@ -1795,9 +1795,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
 - **Beschikbaar has no sign in the calendar** (Wim, 2026-12-29, every platform): an event or time slot shown as free looks
   like any other; only its details say it.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the
-  watch, the PC and the website. The outline says most: solid is an appointment or a time slot, dashed (Android: an
-  outline without a fill) is a task or a routine. The icon tells the two of each pair apart: an appointment has none, a
-  time slot always its list icon; a routine always its own icon, a task its tick where there is room. A
+  watch, the PC and the website. All are filled in their colour alike, tasks and routines too (Wim, 2026-12-30: their
+  outline, dashed on the PC, was too harsh). The icon alone tells them apart, so it shows in the narrowest column too: an
+  appointment has none, a time slot its list icon, a task its tick, a routine its own icon. A
   meeting with guests, out of office, focus time and a working location are appointments: no icon.
   Logic: `windows/src/lib/itemKind.js`, `android/.../data/model/ItemKind.kt`.
 - **Settings › Agenda's** lists every calendar under its own Google account (Wim, 2026-12-12), each row opening
