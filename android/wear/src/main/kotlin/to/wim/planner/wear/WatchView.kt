@@ -211,15 +211,16 @@ object WatchView {
 
     /**
      * An item's day and time on its own page, as the phone's (Format.daysAndTimes): "za 5 dec 10:00–11:00",
-     * a whole day "za 5 dec", with both days when it ends on another.
+     * a whole day "za 5 dec", with both days when it ends on another. A date never breaks over two lines.
      */
     fun daysAndTimes(item: WatchItem, zone: ZoneId, format: String?, locale: Locale): String {
         val first = Instant.ofEpochMilli(item.start).atZone(zone).toLocalDate()
         val last = DayPart.lastDay(item.start, item.end, zone)
-        val day = dayMedium(first, locale)
+        fun date(d: LocalDate) = dayMedium(d, locale).replace(' ', '\u00a0')
+        val day = date(first)
         return when {
-            item.allDay -> if (last > first) day + " – " + dayMedium(last, locale) else day
-            !item.noEnd && last > first -> day + " " + clock(item.start, zone, format) + " – " + dayMedium(Instant.ofEpochMilli(item.end).atZone(zone).toLocalDate(), locale) + " " + clock(item.end, zone, format)
+            item.allDay -> if (last > first) day + " – " + date(last) else day
+            !item.noEnd && last > first -> day + "\u00a0" + clock(item.start, zone, format) + " – " + date(Instant.ofEpochMilli(item.end).atZone(zone).toLocalDate()) + "\u00a0" + clock(item.end, zone, format)
             else -> day + " " + range(item.start, item.end, item.noEnd, zone, format)
         }
     }

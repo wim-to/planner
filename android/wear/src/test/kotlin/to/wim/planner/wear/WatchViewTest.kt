@@ -321,12 +321,14 @@ class WatchViewTest {
     @Test
     fun `an item's page names every day it runs`() {
         val nl = WatchView.locale("nl-BE")!!
-        fun text(i: WatchItem) = WatchView.daysAndTimes(i, zone, "24h", nl)
+        fun text(i: WatchItem) = WatchView.daysAndTimes(i, zone, "24h", nl).replace('\u00a0', ' ')
         assertEquals("ma 7 dec 10:00–11:00", text(item("a", "10:00", "11:00")))
         assertEquals("ma 7 dec 10:00", text(item("a", "10:00", "11:00").copy(noEnd = true)))
         assertEquals("ma 7 dec", text(WatchItem("a", "a", at("00:00"), at("00:00", day.plusDays(1)), allDay = true)))
         assertEquals("ma 7 dec – do 10 dec", text(WatchItem("a", "a", at("00:00"), at("00:00", day.plusDays(4)), allDay = true)))
         assertEquals("ma 7 dec 22:00 – di 8 dec 02:00", text(WatchItem("a", "a", at("22:00"), at("02:00", day.plusDays(1)))))
+        // It may break after the dash and before the time, never inside a date.
+        assertEquals(3, WatchView.daysAndTimes(WatchItem("a", "a", at("00:00"), at("00:00", day.plusDays(4)), allDay = true), zone, "24h", nl).split(' ').size)
         assertEquals("ma 7 dec 22:00–00:00", text(WatchItem("a", "a", at("22:00"), at("00:00", day.plusDays(1)))))
     }
 

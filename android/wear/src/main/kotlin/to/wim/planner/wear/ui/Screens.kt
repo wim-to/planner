@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -262,7 +263,6 @@ internal fun EdgeLabel(text: String, icon: ImageVector? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (icon != null && LocalConfiguration.current.screenWidthDp >= 210) {
             Icon(icon, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
         }
         Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
@@ -384,15 +384,18 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, day: Loca
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (item.slot) {
-                Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
+        // Two lines are lower than a card may be: in its middle, not against its top.
+        Column(Modifier.heightIn(min = 40.dp), verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (item.slot) {
+                    Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(span(item, day), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(span(item, day), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = if (WatchView.part(item, day, ZoneId.systemDefault()) != null) 1 else 2, overflow = TextOverflow.Ellipsis)
+            extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = if (WatchView.part(item, day, ZoneId.systemDefault()) != null) 1 else 2, overflow = TextOverflow.Ellipsis)
-        extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
