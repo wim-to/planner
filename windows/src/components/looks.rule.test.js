@@ -33,3 +33,9 @@ test('the 4-week grid of a routine has the letter of the day above each column, 
   assert.match(kt, /cells\.take\(7\)\.forEach/);
   assert.match(kt, /Format\.dayLetter/);
 });
+
+test('the list under the calendar starts folded on a narrow window, as on the phone', () => {
+  const store = read('../store/useStore.js');
+  assert.match(store, /dockOpen: d\.dockOpen === true/);
+  assert.doesNotMatch(store, /dockOpen: true/);
+});

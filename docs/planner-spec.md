@@ -2081,7 +2081,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (Maand, Week, 3 dagen, Dag, Planning: Wim, 2026-12-29; then Vandaag) are a row of connected buttons under the top bar, each as
     wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
     others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row
-    slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
+    slides away while the Taken sheet (website: the dock, folded until it is opened) is open and comes back when it folds down
     (Wim, 2026-12-14; it replaced the view menu). The Agenda filter stays an icon in the top
     bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there (the PC
