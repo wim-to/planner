@@ -83,6 +83,7 @@ import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.LocalContentColor
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -255,16 +256,22 @@ private fun screenWidthFraction(fraction: Float) = (LocalConfiguration.current.s
 
 /**
  * The words of the button along the bottom edge, on one line. A small watch leaves out the icon: with
- * it the button broke its word in two.
+ * it the button broke its word in two. Where large text leaves no room for the word itself, the icon
+ * stands alone ("Stopp…" said less).
  */
 @Composable
 internal fun EdgeLabel(text: String, icon: ImageVector? = null) {
-    // A row of its own: the edge button puts what is in it at the top, so the icon sat lower than the word.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null && LocalConfiguration.current.screenWidthDp >= 210) {
-            Icon(icon, contentDescription = null)
+    val style = LocalTextStyle.current
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val fits = remember(text, style, constraints.maxWidth) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth }
+        // A row of its own: the edge button puts what is in it at the top, so the icon sat lower than the word.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null && (!fits || LocalConfiguration.current.screenWidthDp >= 210)) {
+                Icon(icon, contentDescription = if (fits) null else text)
+            }
+            if (fits || icon == null) Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
-        Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -277,7 +284,8 @@ private fun TransformingLazyColumnScope.title(text: String) {
     item {
         Text(
             text,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = screenWidthFraction(0.12f)),
+            // Clear of the clock above it, also with large text.
+            modifier = textPadding().padding(top = 8.dp),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleMedium,
             // The one place on the watch to read a long title in full.
@@ -713,7 +721,9 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                                 stringResource(R.string.worked_week, WatchView.duration(week + (running?.let { WatchView.runningMinutes(it.start, snapshot.weekFrom ?: 0, now) } ?: 0), hourShort())),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                // Large text on a small watch: on a second line rather than without the time.
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

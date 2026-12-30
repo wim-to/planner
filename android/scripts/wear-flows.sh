@@ -102,7 +102,8 @@ for theme in round; do
   # A small round watch, large text and the longest language together.
   FLOW=small
   adb shell wm size 384x384; adb shell settings put system font_scale 1.24; sleep 4
-  seed full de
+  # Twice: right after the screen changes size the first one can come too late for the app.
+  seed full de; seed full de
   open calendar;  shot calendar; up; shot calendar-scrolled; up; shot calendar-scrolled-2
   open tasks;     shot tasks
   open routines;  shot routines
