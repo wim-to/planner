@@ -38,6 +38,7 @@ object DemoSetup {
             now = System.currentTimeMillis(),
             yearEnd = DemoSeed.defaultYearEnd(options.anchor ?: today),
             empty = options.empty,
+            busy = options.busy,
         )
         val marker = File(context.filesDir, "$FILE.seeded")
         if (!marker.exists()) {
@@ -86,6 +87,8 @@ data class DemoOptions(
     val offline: Boolean = false,
     /** `onboarding=new` or `onboarding=back`: the first start on this phone (new account, or one that used Planner). */
     val onboarding: String? = null,
+    /** `busy=12`: that many more appointments on each of the coming two weeks' days (a full Planning widget). */
+    val busy: Int = 0,
 ) {
     companion object {
         fun parse(text: String): DemoOptions {
@@ -100,6 +103,7 @@ data class DemoOptions(
                 view = map["view"]?.takeIf { it.isNotEmpty() } ?: d.view,
                 anchor = map["anchor"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 empty = map["data"] == "empty",
+                busy = map["busy"]?.toIntOrNull()?.coerceIn(0, 40) ?: d.busy,
                 loadMs = map["load_ms"]?.toLongOrNull()?.coerceIn(0, 10_000) ?: d.loadMs,
                 offline = map["network"] == "off",
                 onboarding = map["onboarding"]?.takeIf { it == "new" || it == "back" },

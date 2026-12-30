@@ -4,10 +4,11 @@
 # way a person does, checking what changes and keeping a screenshot of every step and a video of
 # the swipes. Run from the repository root with one emulator attached:
 #
-#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir] [calendar|widgets]
+#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir] [calendar|widget|gallery]
 #
-# With "calendar" it stops after the calendar's own flows (about 10 minutes instead of an hour). With
-# "widgets" it only pictures every widget in many sizes (about 5 minutes).
+# With "calendar" it stops after the calendar's own flows (about 10 minutes instead of an hour);
+# with "widget" it only looks at a full Planning widget (a few minutes); with
+# "gallery" it only pictures every widget in many sizes (about 15 minutes).
 #
 # Results land in out-dir (default emulator-out): results.tsv, README.md, shots/*.png and
 # *.xml (the screen as uiautomator sees it), video/*.mp4 and logcat.txt. Exits 1 when a check
@@ -283,7 +284,7 @@ adb install -r -g "$APK" || { result FAIL install "adb install failed"; exit 1; 
 adb logcat -c
 
 # ------------------------------------------------------------------ every widget, many sizes
-# Only with "widgets": a picture of each widget in the sizes people give them, drawn by the debug-only
+# Only with "gallery": a picture of each widget in the sizes people give them, drawn by the debug-only
 # WidgetGalleryActivity without a launcher: light, dark, large text, no timer running and without data.
 # gallery NAME [EXTRA...]: the pictures land in shots/NAME-<widget>-<width>x<height>.png.
 gallery() {
@@ -305,8 +306,8 @@ gallery() {
   fi
   rm -f "$OUT/shots/$name.done"
 }
-if [ "$PART" = widgets ]; then
-  FLOW=widgets
+if [ "$PART" = gallery ]; then
+  FLOW=gallery
   GALLERY=38
   adb shell appwidget grantbind --package $PKG --user 0
   demo_start "view=week\ntheme=light\nlang=nl\n"
@@ -328,6 +329,62 @@ if [ "$PART" = widgets ]; then
   sleep 3
   finish
 fi
+
+# ------------------------------------------------------------------ a full Planning widget
+# Two weeks full of appointments made the Planning widget too heavy for Android to hand to the
+# launcher, so it went empty or was gone (Wim, 2026-12-20 and 12-30). It must show its list right
+# after it is placed, after a refresh and when the launcher starts again.
+FLOW=widget-full
+# full_check STEP TEXT: the list's first line stands on the home screen within 30 s.
+full_check() {
+  local start=$SECONDS page=0
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1
+  while [ $((SECONDS - start)) -lt 30 ]; do
+    dump
+    if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
+      shot "$FLOW-$1"
+      result OK "$1" "the widget shows its list after $((SECONDS - start)) s" "$FLOW-$1.png"
+      return
+    fi
+    if [ $page = 0 ]; then adb shell input swipe 950 1300 150 1300 250; page=1
+    else adb shell input swipe 150 1300 950 1300 250; page=0; fi
+    sleep 2
+  done
+  shot "$FLOW-$1"
+  result FAIL "$1" "the widget doesn't show its list within 30 s" "$FLOW-$1.png"
+}
+full_widget() {
+  local launcher
+  launcher=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | cut -d/ -f1 | tr -d '\r')
+  for busy in 5 12; do
+    demo_start "view=day\ntheme=light\nlang=nl\nbusy=$busy\n"
+    if [ $busy = 5 ]; then
+      adb shell input keyevent KEYCODE_HOME
+      sleep 2
+      adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity --es widget planning > /dev/null
+      sleep 3
+      tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap"
+      sleep 4
+    fi
+    full_check "placed-$busy" "Druk 0.$((busy - 1))"
+    adb shell cmd jobscheduler run -f $PKG 1347177042 > /dev/null   # Alarms.REFRESH_JOB
+    sleep 12
+    full_check "refreshed-$busy" "Druk 0.$((busy - 1))"
+    adb shell am force-stop "$launcher"
+    sleep 5
+    full_check "launcher-again-$busy" "Druk 0.$((busy - 1))"
+  done
+  # The picture alone can look right while Android dropped the last one: its log tells.
+  adb logcat -d > "$OUT/logcat.txt"
+  grep -E "Widget [0-9]+ \(" "$OUT/logcat.txt"
+  if grep -E "TransactionTooLarge|Widget [0-9]+ could not be drawn" "$OUT/logcat.txt" > "$OUT/widget-full.txt"; then
+    result FAIL delivered "Android dropped the widget $(grep -c . "$OUT/widget-full.txt") times: too heavy (widget-full.txt)"
+  else
+    result OK delivered "Android handed every picture to the launcher"
+  fi
+}
+if [ "$PART" = widget ]; then full_widget; finish; fi
 
 # ------------------------------------------------------------------ start
 FLOW=start
