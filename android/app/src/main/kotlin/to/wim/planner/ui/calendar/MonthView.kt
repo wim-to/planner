@@ -119,7 +119,7 @@ fun MonthView(
     /** Whether today's week is on screen, so Vandaag shows only while it is not. */
     onTodayShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    /** A phone: the numbers in the middle of their tiles, and the titles get the room of a task's icon ([ItemMark]). */
+    /** A phone: the numbers in the middle of their tiles, as in Google Calendar. */
     narrow: Boolean = false,
 ) {
     DenseText(true) {
@@ -258,7 +258,7 @@ private fun MonthWeek(
             val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + lineH * bar.line)
                 .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
             when (val item = bar.item) {
-                is AgendaItem -> MonthChip(item, model, narrow, place.height(chipH))
+                is AgendaItem -> MonthChip(item, model, place.height(chipH))
                 is CalMoment -> RoutineChip(item, drag, place.height(chipH), month = true)
             }
         }
@@ -366,20 +366,16 @@ private fun MonthDay(
 internal fun monthText(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
 
 /**
- * One item in the month: an event or time slot on a chip filled with a tint of its colour, a planned task outlined, as in Dag and Week ([plannedLook], Wim, 2026-12-18).
+ * One item in the month: a chip filled with a tint of its colour, as in Dag and Week ([itemLook]).
  * The icon before the title: [ItemKind].
  */
 @Composable
-private fun MonthChip(a: AgendaItem, model: CalendarModel, narrow: Boolean, modifier: Modifier) {
+private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     val color = hexColor(a.color)
-    val task = a.task != null
-    // Its colour mixed into the surface, as in the other views (Wim, 2026-12-28).
-    val fill = if (task) color else blockFill(color)
     val shape = RoundedCornerShape(4.dp)
     val text = MaterialTheme.colorScheme.onSurface
-    val look = if (task) Modifier.plannedLook(fill, calendarTones().panel, shape) else Modifier.clip(shape).background(fill)
     Row(
-        modifier.then(look)
+        modifier.itemLook(blockFill(color), shape)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -388,8 +384,8 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, narrow: Boolean, modi
             // where the check icon is (the chip is too small for the old date).
             Box(Modifier.size(9.dp).border(1.dp, text, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
             Spacer(Modifier.width(3.dp))
-        } else ItemMark.icon(ItemKind.of(a), narrow)?.let {
-            Icon(it, if (a.slot) stringResource(R.string.kind_slot) else null, tint = if (!task) text else blockAccent(fill), modifier = Modifier.size(11.dp))
+        } else ItemMark.icon(ItemKind.of(a))?.let {
+            Icon(it, ItemMark.label(ItemKind.of(a))?.let { l -> stringResource(l) }, tint = blockAccent(color), modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }
         Text(
