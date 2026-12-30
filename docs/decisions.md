@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-30: Planned tasks and routines are filled like appointments
+
+- Since the hours became soft blocks, the outline of tasks and routines was the hardest line on the screen, and Wim found it harsh.
+  In Material 3 an outlined card has the most emphasis and a filled one the least, so a task looked louder than an appointment.
+- Wim chose from four looks: the same fill as an appointment, with the icon as the only difference. A half-strength fill nearly vanished on
+  the tinted background above the hours, a thinner line stayed a line, and a neutral grey block lost the project's colour.
+- This replaces "outlined in every phone view" (2026-12-18), the dashed line on the PC and the website, and the rule that a task drops
+  its tick where the title needs the room (2026-12-29): with one fill for all, the icon has to be there. It takes about two letters of
+  a title in Week and Maand on a phone.
+- The Day and Month widgets show the icons too, and the Day widget gives a routine its own colour instead of grey.
+
 ## 2026-12-30: Events load ahead of the scrolling, and wait for nothing else
 
 - Items took about three seconds to appear while scrolling the phone's calendar (Wim). Every new month started a whole refresh, and its events

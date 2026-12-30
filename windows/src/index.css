@@ -1332,7 +1332,7 @@ select.input {
     }
 }
 /* A narrow block (Week on a small screen, or events side by side): the icon moves into the title's
-   first line and the title wraps over the block, as on the phone (BlockText.kt). A time slot or routine keeps its icon there (Wim, 2026-12-17). */
+   first line and the title wraps over the block, as on the phone (BlockText.kt). Every icon stays: only it tells a task, routine or time slot from an appointment (lib/itemKind.js). */
 @container (max-width: 72px) {
     .block:not(:has(ol)) .bt {
         display: block;
@@ -1346,10 +1346,6 @@ select.input {
         display: inline-flex;
         vertical-align: -2px;
         margin-right: 2px;
-    }
-    /* A task drops its tick (lib/itemKind.js); a time slot and a routine keep their icon. */
-    .block .bt > .kind-icon:not(.keep) {
-        display: none;
     }
     /* Words break only where the language allows (hyphens), never letter by letter; a word that
        still doesn't fit is cut off at the block's edge. */
@@ -1389,10 +1385,6 @@ select.input {
         white-space: nowrap;
         hyphens: manual;
     }
-}
-.block.task {
-    border-style: dashed;
-    border-left-style: solid;
 }
 /* Out of office for some hours: striped, as Google Calendar shows it (docs/design.md). */
 .block.away {
@@ -1556,22 +1548,13 @@ select.input {
     width: 100%;
     color: var(--text);
 }
+/* The icon in the item's own colour: it is what tells a task, routine or time slot from an appointment. */
+.block .kind-icon,
+.block .rt-icon,
 .chip-ev .kind-icon,
-.sched-item .kind-icon {
+.sched-item .kind-icon,
+.routine-chip .rt-icon {
     color: color-mix(in srgb, var(--c) 70%, var(--text));
-}
-/* A narrow chip (Maand and Week on a phone): the title needs the room, so a task drops its tick. */
-.mbar {
-    container-type: inline-size;
-}
-@container (max-width: 72px) {
-    .chip-ev .kind-icon:not(.keep) {
-        display: none;
-    }
-}
-/* A planned task or routine: a dashed outline, as its block in the hours. */
-.chip-ev.planned {
-    border-style: dashed;
 }
 /* Above the hours an item looks like a block in them, only one line high (Wim, 2026-12-29). */
 .allday .chip-ev {
@@ -1952,11 +1935,6 @@ body.dragging-task .block.takes-tasks.drop-target {
     border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface));
     border-left: 4px solid var(--c);
     color: var(--text);
-}
-/* A planned task or routine: dashed, its colour strip solid, as its block in the hours. */
-.sched-item.planned {
-    border-style: dashed;
-    border-left-style: solid;
 }
 /* For the whole day: one slim line (lib/planning.js scheduleItemHeight). */
 .sched-item.whole {
@@ -3250,6 +3228,16 @@ kbd {
         flex: none;
     }
     /* The month's sizes on a phone (lib/monthCells.js MONTH_NARROW): 14 px chips, 1 px between them. */
+    /* Seven columns on a phone: the icon always shows, so the title gets the room of the padding. */
+    .block,
+    .allday .chip-ev {
+        padding-left: 3px;
+        padding-right: 2px;
+    }
+    .block.routine-block .bt,
+    .allday .chip-ev {
+        gap: 2px;
+    }
     .mweek .mcell {
         padding: 2px;
     }
@@ -4483,7 +4471,7 @@ fieldset > legend.section-title {
     flex: 1;
 }
 /* A planned routine looks like a planned task (Wim, 2026-12-14): the block, chip and Planning item
-   keep their own shape, dashed as a task's; only the icon and the state mark differ. A missed one is
+   keep their own shape; only the icon and the state mark differ. A missed one is
    never red (Wim, 2026-12-20). */
 .routine-block .bt,
 .routine-chip {

@@ -1093,11 +1093,9 @@ private fun AllDayChip(
     val color = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline
     val radius = if (narrow) 6.dp else BLOCK_RADIUS
     val shape = RoundedCornerShape(radius)
-    // An event filled, a task outlined, as in the hours.
-    val look = if (e != null) Modifier.clip(shape).background(blockFill(color)) else Modifier.plannedLook(color, calendarTones().panel, shape)
     val style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
     Row(
-        modifier.then(look)
+        modifier.itemLook(blockFill(color), shape)
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(
                 when {
@@ -1109,15 +1107,17 @@ private fun AllDayChip(
             .padding(horizontal = if (narrow) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (t != null && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
+        val overdue = t != null && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)
+        if (t != null && overdue) {
             // Its old day in the error colour where the time would be (Wim, 2026-12-08).
             Text(Format.overdueSince(t), maxLines = 1, style = style.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(4.dp))
         }
-        // What stands before the title: ItemMark.
-        val icon = ItemMark.icon(ItemMark.of(e, t, e != null && model.isSlot(e)), narrow)
-        if (icon != null) {
-            TitleIcon(icon, blockAccent(color))
+        // What stands before the title: ItemMark. In a narrow column the old day alone already says it is a task.
+        val kind = ItemMark.of(e, t, e != null && model.isSlot(e))
+        val icon = ItemMark.icon(kind)
+        if (icon != null && !(narrow && overdue)) {
+            TitleIcon(icon, blockAccent(color), ItemMark.label(kind)?.let { stringResource(it) })
             Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
         }
         Text(
@@ -1530,12 +1530,11 @@ private fun EventBlock(
         selected -> Modifier.border(2.dp, primary, shape)
         insertAt != null -> Modifier.border(2.dp, primary, shape).background(primary.copy(alpha = 0.16f))
         target -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
-        // Filled without a line: an outline means a planned task ([plannedLook], Wim, 2026-12-28). Shown as
-        // free (Beschikbaar) looks the same; only its details say it (Wim, 2026-12-29).
+        // Shown as free (Beschikbaar) looks the same; only its details say it (Wim, 2026-12-29).
         else -> Modifier
     }
     val kids = model.shownTasks(e)
-    val icon = ItemMark.icon(ItemMark.of(e, null, slot), narrow)
+    val icon = ItemMark.icon(ItemMark.of(e, null, slot))
     val kind = statusKindName(e) ?: stringResource(
         when {
             slot -> R.string.kind_slot
@@ -1570,7 +1569,7 @@ private fun EventBlock(
         TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow, ownStart = own)
     }
     Column(
-        modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
+        modifier.itemLook(fill, shape).awayStripes(e, color).then(outline)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab, grabDay, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: $title, ${Format.range(e.start, e.end)}" }
@@ -1787,30 +1786,32 @@ private fun TaskChip(
 
 @Composable
 private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, grabDay: (Offset) -> Long, oneLine: Boolean = false, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
-    val surface = calendarTones().panel
+    val fill = blockFill(color)
     val shape = RoundedCornerShape(BLOCK_RADIUS)
+    val kind = stringResource(R.string.kind_task)
     // A task with no end is [oneLine] high.
     if (narrow) {
-        // A narrow column: the title alone, wrapped over the block; its border already says it is a task ([ItemMark]).
+        // A narrow column: the icon sits inside the title, which wraps over the block, as an event's.
         Box(
-            modifier.plannedLook(color, surface, shape)
+            modifier.itemLook(fill, shape)
                 .clickable(onClick = onOpen)
+                .semantics { contentDescription = "$kind: ${t.title}" }
                 .dragSource(drag, grab, grabDay) { DragItem.TaskItem(t, null) }
                 .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
             contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
         ) {
-            NarrowTitle(null, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height)
+            NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height)
         }
         return
     }
     Row(
-        modifier.plannedLook(color, surface, shape)
+        modifier.itemLook(fill, shape)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab, grabDay) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
         verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
     ) {
-        TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), stringResource(R.string.kind_task))
+        TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), kind)
         Spacer(Modifier.width(4.dp))
         BlockTitle(t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, 2.dp)
     }

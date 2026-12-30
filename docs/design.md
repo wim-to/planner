@@ -54,7 +54,8 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 - **All-day events** (Wim, 2026-12-29) look like a normal event, only slimmer: one line, the title, no icon, no
   "Hele dag" (PC 20px bars, 36px in Planning). They replace the compact icons at the date.
 - **Icons on calendar items** (Wim, 2026-12-29): an appointment has none, a time slot always its list icon, a routine
-  always its own, a task its tick where there is room. The solid or dashed outline says the rest.
+  always its own, a task always its tick, also in the narrowest column: all are filled alike (Wim, 2026-12-30), so
+  the icon is the only thing that tells them apart. It is in the item's own colour.
 - A routine's form has an icon picker (Wim, 2026-12-14): a search field (app language and English, synonyms, accents
   ignored), the groups as filter chips ("In gebruik" first; on the PC a list on the left from 480px) and a grid of
   48dp radio targets (40px on the PC), the chosen one tinted on a 16% wash of its colour.
@@ -283,11 +284,11 @@ switch on Android 12+ (device-only, off by default).
   | Unticking | TOGGLE_OFF |
   | Starting and stopping a timer | TOGGLE_ON, TOGGLE_OFF |
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (Android 26% light, 42% dark, without a
-  border, so an outline means planned; PC 20% and 38% with a thin border) and onSurface text, so text reads on any colour.
+  border; PC 20% and 38% with a thin solid border) and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on
   month chips; Wim, 2026-12-09); one shown as free (Beschikbaar) looks the same (Wim, 2026-12-29);
-  planned tasks and routine moments are a plain surface with a 1.5dp border in their colour in
-  every view: Dag, 3 dagen, Week, Maand and Planning (`plannedLook`, Wim, 2026-12-18). Today is a filled
+  planned tasks and routine moments are filled the same way in every view: Dag, 3 dagen, Week, Maand and
+  Planning (`itemLook`, Wim, 2026-12-30; a routine done or skipped is lighter). Today is a filled
   primary circle with onPrimary text and the chosen day a primaryContainer one, wherever a date is marked (Wim, 2026-12-29, as Google
   Calendar); today chosen stays primary. Material's date picker can't fill today while another day is chosen, so it has a
   primary ring there. Weekend days have no colour of their own. The current time is an error-coloured line with a dot.

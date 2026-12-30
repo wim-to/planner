@@ -113,8 +113,7 @@ fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfac
 /**
  * A planned moment in the time grid, the all-day row and the month: drawn as a planned task there,
  * with the routine's icon in place of the task icon; no time (the grid shows it). In every
- * view a task's look ([plannedLook]): a plain surface with a border in the category's colour (neutral
- * without one); the month no longer fills it (Wim, 2026-12-18).
+ * view filled as any other item ([itemLook]), in the category's colour (neutral without one).
  */
 @Composable
 fun RoutineChip(
@@ -137,11 +136,12 @@ fun RoutineChip(
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     // Done and skipped are lighter; missed is no overdue item, never red (Wim, 2026-12-20), and what is past doesn't fade (Wim, 2026-12-29).
     val faded = Routines.calendarSettled(m.state)
-    val color = settledColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, faded)
+    val base = routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline
+    val color = settledColor(base, faded)
     val text = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     val state = stringResource(stateName(m.state))
     Row(
-        modifier.plannedLook(color, calendarTones().panel, shape)
+        modifier.itemLook(blockFill(base, if (faded) SETTLED_FILL else 1f), shape)
             .clickable(role = Role.Button) { open(m) }
             .dragSource(drag, grab, onHold = onHold) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
@@ -180,10 +180,12 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
-    // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
-    val color = settledColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarSettled(m.state))
+    // As any other item in the list (ScheduleItem): filled in the category's colour.
+    val faded = Routines.calendarSettled(m.state)
+    val base = routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline
+    val color = settledColor(base, faded)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (m.time == null) ScheduleItemSize.ALL_DAY.dp else 48.dp).plannedLook(color, calendarTones().panel, shape)
+        Modifier.fillMaxWidth().heightIn(min = if (m.time == null) ScheduleItemSize.ALL_DAY.dp else 48.dp).itemLook(blockFill(base, if (faded) SETTLED_FILL else 1f), shape)
             .clickable(role = Role.Button) { open(m) }
             .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
