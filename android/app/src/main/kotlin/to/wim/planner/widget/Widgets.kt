@@ -260,7 +260,7 @@ private fun Header(
         // A tap on the title opens the app at the widget's place (Calendar, Tasks, Routines or Time);
         // 40 dp high like the + so it is easy to hit.
         Row(GlanceModifier.defaultWeight().height(40.dp).clickable(titleAction ?: Widgets.openApp(ctx)), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = if (narrow && plus != null) dateText(13f, 17f) else 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = if (narrow && plus != null) dateText(13f, 15.6f) else 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             if (sub != null && !narrow) {
                 Spacer(GlanceModifier.width(6.dp))
                 Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
@@ -1392,7 +1392,7 @@ private fun WeekColumns(days: List<LocalDate>, agenda: Map<LocalDate, List<Agend
     val perMin = line / ((to - from) * 60f)
     val column = width / 7f - 4f
     // One cell high there is only room for the names and the dates.
-    val circle = (height - if (column < 26f) 15f else textLine(15f, 11f)).coerceIn(14f, 22f)
+    val circle = (height - if (column < 26f) 17f else textLine(15f, 11f)).coerceIn(14f, 22f)
     Row(GlanceModifier.fillMaxSize()) {
         days.forEach { d ->
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 2.dp).clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally) {

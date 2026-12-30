@@ -102,6 +102,9 @@ class WidgetGalleryActivity : Activity() {
     }
 
     private suspend fun picture(root: FrameLayout, w: Shown, width: Int, height: Int, file: File) {
+        // Android stops telling a host that fell behind on heavy updates; listening again repairs that.
+        host.stopListening()
+        host.startListening()
         val manager = AppWidgetManager.getInstance(this)
         val id = host.allocateAppWidgetId()
         val options = Bundle().apply {
