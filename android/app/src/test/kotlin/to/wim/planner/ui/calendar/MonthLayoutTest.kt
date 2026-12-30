@@ -11,15 +11,15 @@ class MonthLayoutTest {
     private fun week(days: List<List<String>>, fit: Int) = MonthLayout.week(days, fit, { it }, natural)
 
     @Test
-    fun anItemOnSeveralDaysIsOneBarUnderWhatIsOnItsDays() {
+    fun `an item on several days is one bar above the one-day items (Wim, 2026-12-30)`() {
         val w = week(listOf(listOf("a"), listOf("vakantie", "b"), listOf("vakantie"), listOf("vakantie", "c"), emptyList(), emptyList(), emptyList()), 4)
         val bar = w.bars.single { it.item == "vakantie" }
         assertEquals(1, bar.first)
         assertEquals(3, bar.last)
-        // Its place is that of its calendar, not the top because it is long: b and c come first.
-        assertEquals(1, bar.line)
-        assertEquals(0, w.bars.single { it.item == "b" }.line)
-        assertEquals(0, w.bars.single { it.item == "c" }.line)
+        // On top, though b and c come first in the order: above the bar they would leave an empty line on its other days.
+        assertEquals(0, bar.line)
+        assertEquals(1, w.bars.single { it.item == "b" }.line)
+        assertEquals(1, w.bars.single { it.item == "c" }.line)
         assertEquals(0, w.bars.single { it.item == "a" }.line)
         assertArrayEquals(IntArray(7), w.hidden)
     }
@@ -52,14 +52,34 @@ class MonthLayoutTest {
     }
 
     @Test
-    fun aBarLeftOutOnOneDayCountsAsMoreOnEachOfItsDays() {
-        // Monday is full; the two-day bar from Monday to Tuesday is long, so it is placed first, but
-        // with room for 1 line Monday shows only "+N more", so the bar is left out on Tuesday too.
+    fun aBarMakesRoomOnlyOnTheDayThatIsFull() {
+        // With room for 1 line Monday shows only "+N more"; the bar stays on Tuesday, which has room.
         val w = week(listOf(listOf("bar", "1", "2"), listOf("bar")) + List(5) { emptyList() }, 1)
-        assertEquals(emptyList<String>(), w.bars.map { it.item })
+        assertEquals(listOf(MonthLayout.Bar("bar", 1, 1, 0)), w.bars)
         assertEquals(3, w.hidden[0])
-        assertEquals(1, w.hidden[1])
-        assertEquals(0, w.moreLine[1])
+        assertEquals(0, w.moreLine[0])
+        assertEquals(0, w.hidden[1])
+    }
+
+    @Test
+    fun `one full day takes no long event off the days with room (Wim, 2026-12-30)`() {
+        fun layout(full: Int) = folding(listOf(1, 3, 0, 1, 1, 1, 1).mapIndexed { c, k -> listOf("a1", "a2") + List(if (c == full) 5 else k) { "m$c$it" } }, 6)
+        // The last day is full.
+        val end = layout(6)
+        assertEquals(listOf(0, 0, 0, 0, 0, 0, 2), end.hidden.toList())
+        assertEquals(listOf(MonthLayout.Bar("a1", 0, 6, 0), MonthLayout.Bar("a2", 0, 5, 1)), end.bars.filter { it.item.startsWith("a") })
+        // A day in the middle: the bar goes on after it.
+        val middle = layout(3)
+        assertEquals(listOf(0, 0, 0, 2, 0, 0, 0), middle.hidden.toList())
+        assertEquals(listOf(MonthLayout.Bar("a2", 0, 2, 1), MonthLayout.Bar("a2", 4, 6, 1)), middle.bars.filter { it.item == "a2" })
+    }
+
+    @Test
+    fun aBarItsNeighboursPushTooLowTakesTheFreeLineAboveIt() {
+        // The last day has two items; "z" would be on a third line, under a bar that starts low.
+        val w = week(listOf(listOf("a", "b"), listOf("b", "c"), listOf("c", "z")), 2)
+        assertArrayEquals(IntArray(3), w.hidden)
+        assertEquals(listOf("b" to 0, "c" to 1, "a" to 1, "z" to 0), w.bars.map { it.item to it.line })
     }
 
     @Test
@@ -104,16 +124,9 @@ class MonthLayoutTest {
     @Test
     fun theAllDayRowFoldsToThreeLinesWithMoreOnTheLast() {
         // A week view: a holiday across Monday to Wednesday, three birthdays on Monday, a routine
-        // moment under them on Tuesday (line 1, under the bar), nothing more on the other days.
-        val placed = listOf(
-            MonthLayout.Bar("feestdag", 0, 2, 0),
-            MonthLayout.Bar("b1", 0, 0, 1),
-            MonthLayout.Bar("b2", 0, 0, 2),
-            MonthLayout.Bar("b3", 0, 0, 3),
-            MonthLayout.Bar("routine", 1, 1, 1),
-        )
-        val w = MonthLayout.cap(placed, 7, 3)
-        assertEquals(listOf("feestdag", "b1", "routine"), w.bars.map { it.item })
+        // moment on Tuesday under the holiday, nothing more on the other days.
+        val w = week(listOf(listOf("a feestdag", "b1", "b2", "b3"), listOf("a feestdag", "routine"), listOf("a feestdag")) + List(4) { emptyList() }, 3)
+        assertEquals(listOf("a feestdag", "b1", "routine"), w.bars.map { it.item })
         // Monday: two left out, "+2" on its third line; Tuesday and Wednesday keep everything.
         assertEquals(2, w.hidden[0])
         assertEquals(2, w.moreLine[0])
@@ -122,25 +135,16 @@ class MonthLayoutTest {
     }
 
     @Test
-    fun aFoldedAllDayRowLeavesABarOutOnAllItsDays() {
-        // The bar on the third line runs into Monday, which overflows: it goes on Tuesday too.
-        val placed = listOf(
-            MonthLayout.Bar("a", 0, 0, 0),
-            MonthLayout.Bar("b", 0, 0, 1),
-            MonthLayout.Bar("reis", 0, 1, 2),
-            MonthLayout.Bar("c", 0, 0, 3),
-        )
-        val w = MonthLayout.cap(placed, 7, 3)
-        assertEquals(listOf("a", "b"), w.bars.map { it.item })
-        assertEquals(2, w.hidden[0])
-        assertEquals(1, w.hidden[1])
-        assertEquals(0, w.moreLine[1])
+    fun aFoldedAllDayRowKeepsABarOnTheDayWithRoom() {
+        // The bar runs from a full Monday into Tuesday: the one-day items make room.
+        val w = week(listOf(listOf("a", "b", "c", "reis"), listOf("reis")), 3)
+        assertEquals(listOf(MonthLayout.Bar("reis", 0, 1, 0), MonthLayout.Bar("a", 0, 0, 1)), w.bars)
+        assertEquals(listOf(2, 0), w.hidden.toList())
     }
 
     @Test
     fun anAllDayRowThatFitsStaysWhole() {
-        val placed = listOf(MonthLayout.Bar("a", 0, 0, 0), MonthLayout.Bar("b", 0, 0, 1), MonthLayout.Bar("c", 0, 0, 2))
-        val w = MonthLayout.cap(placed, 3, 3)
+        val w = week(listOf(listOf("a", "b", "c"), emptyList(), emptyList()), 3)
         assertEquals(3, w.bars.size)
         assertArrayEquals(IntArray(3), w.hidden)
     }
@@ -162,10 +166,10 @@ class MonthLayoutTest {
     }
 
     @Test
-    fun `an all-day event of several days that makes room goes on all its days`() {
+    fun `an all-day event of several days makes room only where there is too little`() {
         val w = folding(listOf(listOf("a1", "a2", "m1", "m2"), listOf("a2")), 3)
-        assertEquals(listOf("a1", "m1"), w.bars.map { it.item })
-        assertEquals(listOf(2, 1), w.hidden.toList())
+        assertEquals(listOf("a2" to 1, "m1" to 0), w.bars.map { it.item to it.last })
+        assertEquals(listOf(2, 0), w.hidden.toList())
         assertEquals(listOf(2, 0), w.moreLine.toList())
     }
 }

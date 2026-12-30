@@ -1,11 +1,15 @@
 # Technical decisions
 
-## 2026-12-30: List widgets fold all-day events for the first appointment only
+## 2026-12-30: Folding all-day events only where there is no room
 
 - Planning and Agenda en taken folded whenever that brought one more line into view. At some heights that was one appointment
   at the very bottom, so a tall widget showed "+1" while a lower one showed every all-day event. Now they stop folding once the first
   appointment, task or routine shows: the rest is a scroll away, and more room never means more folding.
 - The estimated line height follows what a phone really draws (1.45 times the text size, was 1.2), so that first appointment isn't cut off.
+- In Maand and the all-day row (every platform) a long event makes room per day. It went on all its days before, so one full Sunday put
+  "+1 more" on the whole week, with room under it. Its bar is now cut around the full day, as at the edge of a week.
+- Bars over several days go above the one-day items there, an exception to the order of the calendars (Wim). That order alone put a
+  birthday above a week-long event, with an empty line on the other six days. It still holds within the bars and within the rest.
 
 ## 2026-12-29: What isn't loaded is never shown as empty or counted
 

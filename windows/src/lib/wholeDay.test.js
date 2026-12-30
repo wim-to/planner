@@ -19,11 +19,11 @@ test('all-day events go in the order of the calendars, the longest first within 
   assert.deepEqual(dayBlocks({ day: at(22), ...data([whole('x', 'zz', 22, 23), ...events]) }).allDay.at(-1).event.id, 'x');
 });
 
-test('two one-day events of a calendar stay together above the long bars of the next', () => {
+test('two one-day events stay together under the long bars, also those of a later calendar (Wim, 2026-12-30)', () => {
   const events = [whole('trip', 'b', 21, 26), whole('one', 'a', 22, 23), whole('two', 'a', 23, 24)];
   const days = [21, 22, 23, 24].map((d) => dayBlocks({ day: at(d), ...data(events) }).allDay);
   const { bars } = weekLayout(days, Infinity, (b) => b.id, { compare: compareBlocks, whole: isWhole });
-  assert.deepEqual(bars.map((b) => [b.item.event.id, b.line]), [['one', 0], ['two', 0], ['trip', 1]]);
+  assert.deepEqual(bars.map((b) => [b.item.event.id, b.line]), [['trip', 0], ['one', 1], ['two', 1]]);
 });
 
 test('tasks brought to today, tasks of the day and routines go after the events', () => {

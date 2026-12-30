@@ -2,9 +2,10 @@ package to.wim.planner.ui.calendar
 
 /**
  * Where the items of one week of the month view go, as Google Calendar's month: an item on more
- * than one day of the week is one bar across those days, the rest a chip on their day. Each goes under
- * all that is already on its days, so every day keeps the same order (the calendars'; Wim, 2026-12-29). A day whose items need more lines than fit shows one line less and
- * "+N more" on the last line. Plain, so it is unit tested.
+ * than one day of the week is one bar across those days, the rest a chip on their day. The bars go on
+ * top, the one-day items under them, each of the two in the order of the calendars (Wim, 2026-12-30: a birthday above a
+ * week-long bar left an empty line on the six other days). Each goes under all that is already on its days. A day whose
+ * items need more lines than fit shows one line less and "+N more" on the last line. Plain, so it is unit tested.
  */
 object MonthLayout {
     /** One bar or chip: the days it covers ([first]..[last], columns 0–6) and its line. */
@@ -19,11 +20,14 @@ object MonthLayout {
 
     /**
      * [days]: the items of each day of the week; an item on several days is the same [key] on each.
-     * [order]: which goes first. [whole]: an item for the whole day; of the others the ones that run over
-     * midnight go before those of one day, or they would leave empty lines on their second day.
+     * [order]: which goes first, among the items on several of the days and then among the others. [whole]: an item for
+     * the whole day, before the ones with a time.
      * [fit]: the lines a day has room for. [folds]: what makes room first on a day with too much (all-day
      * events; Wim, 2026-12-29): one line less at a time, the last in the order first, until the rest fits or one is left. Only then
      * do the others fold.
+     * An item makes room only on the days that are too full, and its bar goes on beside them: one busy Sunday took a
+     * week-long event off the whole week, with "+1 more" on days with room (Wim, 2026-12-30). A line left free above a
+     * bar is used only by what would not fit otherwise.
      */
     fun <T> week(days: List<List<T>>, fit: Int, key: (T) -> String, order: Comparator<T>, folds: (T) -> Boolean = { false }, whole: (T) -> Boolean = { true }): Week<T> {
         val n = days.size
@@ -36,47 +40,43 @@ object MonthLayout {
                 spans[k] = if (s == null) Span(item, col, col) else s.copy(last = col)
             }
         }
-        val left = spans.values.sortedWith(compareBy<Span>({ !whole(it.item) }, { !whole(it.item) && it.first == it.last }).thenComparing({ it.item }, order)).toMutableList()
-        val folded = IntArray(n)
+        val sorted = spans.values.sortedWith(compareBy<Span>({ it.first == it.last }, { !whole(it.item) }).thenComparing({ it.item }, order))
+        // Per day, which of [sorted] made room there.
+        val out = List(n) { HashSet<Int>() }
+        // The lines for items: "+N more" takes one too.
+        fun room(col: Int) = if (out[col].isEmpty()) fit else fit - 1
         while (true) {
-            val used = IntArray(n)
-            val placed = left.map { s ->
-                val line = (s.first..s.last).maxOf { used[it] }
-                (s.first..s.last).forEach { used[it] = line + 1 }
-                Bar(s.item, s.first, s.last, line)
+            val taken = List(n) { HashSet<Int>() }
+            val placed = mutableListOf<Pair<Int, Bar<T>>>()
+            fun place(index: Int, first: Int, last: Int) {
+                val cols = first..last
+                val under = cols.maxOf { c -> (taken[c].maxOrNull() ?: -1) + 1 }
+                val line = if (cols.all { under < room(it) }) under else (0 until under).firstOrNull { l -> cols.none { l in taken[it] } } ?: under
+                cols.forEach { taken[it] += line }
+                placed += index to Bar(sorted[index].item, first, last, line)
             }
-            // A day with too much (its "+N more" takes a line too) that still has more than one to fold.
-            val drop = (0 until n).firstNotNullOfOrNull { c ->
-                if (used[c] + (if (folded[c] > 0) 1 else 0) <= fit) null
-                else left.filter { c in it.first..it.last && folds(it.item) }.takeIf { it.size > 1 }?.last()
-            } ?: return cap(placed, n, fit, folded)
-            left -= drop
-            (drop.first..drop.last).forEach { folded[it]++ }
+            sorted.forEachIndexed { index, s ->
+                var from = s.first
+                for (c in s.first..s.last) if (index in out[c]) {
+                    if (from < c) place(index, from, c - 1)
+                    from = c + 1
+                }
+                if (from <= s.last) place(index, from, s.last)
+            }
+            val on = List(n) { c -> placed.filter { (_, b) -> c in b.first..b.last } }
+            // A day with too many items first, then one where a bar's other days push it too low.
+            val full = (0 until n).firstOrNull { on[it].isNotEmpty() && on[it].size > room(it) }
+            val low = (0 until n).firstOrNull { c -> on[c].any { (_, b) -> b.line >= room(c) } }
+            when {
+                full != null -> out[full] += (on[full].filter { (_, b) -> folds(b.item) }.takeIf { it.size > 1 } ?: on[full]).last().first
+                low != null -> out[low] += on[low].maxBy { (_, b) -> b.line }.first
+                else -> return Week(
+                    placed.map { it.second },
+                    IntArray(n) { out[it].size },
+                    IntArray(n) { c -> if (out[c].isEmpty()) 0 else (taken[c].maxOrNull() ?: -1) + 1 },
+                )
+            }
         }
-    }
-
-    /**
-     * [placed] bars, each already on its line, over [n] columns, cut to [fit] lines a day: a day whose
-     * items need more shows one line less and "+N more" on the last line, and a bar left out for one of
-     * its days is left out on all of them. The day views' all-day row folds this way (audit S-4).
-     * [folded]: how many of each day's items were left out before, which "+N more" counts too.
-     */
-    fun <T> cap(placed: List<Bar<T>>, n: Int, fit: Int, folded: IntArray = IntArray(n)): Week<T> {
-        val taken = Array(n) { HashSet<Int>() }
-        placed.forEach { b -> (b.first..b.last).forEach { if (it in 0 until n) taken[it] += b.line } }
-        // Per day: all lines fit, or one line less and the last for "+N more".
-        val short = (fit - 1).coerceAtLeast(0)
-        val limit = IntArray(n) { c -> if (folded[c] == 0 && (taken[c].isEmpty() || taken[c].max() < fit)) fit else short }
-        // A bar left out for one of its days is left out on all of them: those days need "+N more" too.
-        var shown: List<Bar<T>>
-        do {
-            shown = placed.filter { b -> (b.first..b.last).all { b.line < limit[it] } }
-            var changed = false
-            (placed - shown.toSet()).forEach { b -> (b.first..b.last).forEach { if (limit[it] != short) { limit[it] = short; changed = true } } }
-        } while (changed)
-        val hidden = IntArray(n) { c -> folded[c] + placed.count { c in it.first..it.last } - shown.count { c in it.first..it.last } }
-        val moreLine = IntArray(n) { c -> if (hidden[c] > 0) shown.filter { c in it.first..it.last }.maxOfOrNull { it.line + 1 } ?: 0 else 0 }
-        return Week(shown, hidden, moreLine)
     }
 
     /**
