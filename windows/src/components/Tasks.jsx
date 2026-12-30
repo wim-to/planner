@@ -1498,8 +1498,9 @@ export function PlanInputs({
                     </Field>
                 )}
             </div>
+            {/* Side by side in any width, as in an appointment (TimeFields). */}
             {when.day && !slotId && !dayOnly && (
-                <div className="grid2">
+                <div className="row" style={{ alignItems: "flex-end" }}>
                     <Field label={t("task.start")} icon={FIELD_ICON.time}>
                         <span
                             className="row"

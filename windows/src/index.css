@@ -321,15 +321,12 @@ select.input {
     gap: 4px;
     min-width: 0;
 }
-.field > span,
+/* A sub-heading above several fields. A field's own name has the text's weight, with or without an icon. */
 .field-label {
     font-size: 13px;
     font-weight: 600;
 }
-/* A dropdown's own wrapper is a span too: it keeps the text style of the value. */
-.field > .multi-menu,
-.field > .date-input,
-.field > .row {
+.field-label.row {
     font-size: inherit;
     font-weight: inherit;
 }
@@ -852,6 +849,15 @@ select.input {
     display: flex;
     gap: 8px;
     align-items: baseline;
+}
+/* A long description takes a second line, as a task's title does; the buttons leave little room beside it. */
+.time-card .ttl .ellipsis {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 }
 .time-card .ttl .dur {
     margin-left: auto;
@@ -2541,6 +2547,9 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 .list-row-open:is(button, a):hover {
     background: var(--surface-2);
 }
+.list-row:has(> .list-row-open:is(button, a):hover) {
+    background: var(--surface-2);
+}
 .list-row-open > svg {
     flex: none;
     color: var(--text-2);
@@ -2845,6 +2854,13 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     flex-direction: column;
     gap: 10px;
     background: var(--surface-2);
+}
+/* A project's own page: the page is its surface, without a box around everything. */
+.sub.project-page {
+    padding: 0;
+    border: 0;
+    background: none;
+    gap: 14px;
 }
 .grid2 {
     display: grid;
@@ -3258,8 +3274,7 @@ kbd {
         gap: 0;
     }
     .time-card .ttl .ellipsis {
-        white-space: normal;
-        overflow-wrap: anywhere;
+        display: block;
         max-width: 100%;
     }
     .time-card .ttl .dur {
@@ -3268,9 +3283,29 @@ kbd {
     .list-row {
         flex-wrap: wrap;
     }
-    /* Long names ("Enregistrer", "Mettre en pause") take a second line instead of being cut off. */
+    /* Three buttons and the icons fit on one line in most languages; long names ("Enregistrer",
+       "Mettre en pause") take a second line instead of being cut off. */
+    .panel-foot {
+        padding-inline: 12px;
+        gap: 4px;
+    }
     .panel-main {
         flex-wrap: wrap;
+        gap: 6px;
+    }
+    .panel-end {
+        gap: 0;
+    }
+    /* Three buttons leave their icons out, so they keep one line beside the icon buttons. */
+    .panel-main:has(> .btn:nth-child(3)) > .btn > svg {
+        display: none;
+    }
+    /* An extra field: its name on a line of its own, its check, arrows and bin together under it. */
+    .extra-row:has(> .move-arrows) > :first-child {
+        flex-basis: 100%;
+    }
+    .extra-row > .move-arrows {
+        margin-left: auto;
     }
     .panel-main .btn {
         flex-shrink: 0;
@@ -3777,6 +3812,9 @@ body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
     border-radius: 0;
     padding-right: 10px;
 }
+.list > .list-link + .list-link {
+    border-top: 1px solid var(--border);
+}
 .list-row.list-link:hover {
     background: var(--surface-2);
 }
@@ -3847,9 +3885,6 @@ h3.project-head {
     padding: 10px;
     gap: 8px;
 }
-.source-card > .setting-row + .setting-row {
-    margin-top: -4px;
-}
 .setting-row-text {
     display: flex;
     flex-direction: column;
@@ -3870,11 +3905,20 @@ h3.project-head {
     flex: none;
     color: var(--text-2);
 }
+/* Inside a card the card's border is enough: its switches are plain rows. */
+.form-card-body .setting-row,
+.source-card .setting-row {
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.form-card-body .setting-row + .setting-row,
+.source-card .setting-row + .setting-row {
+    margin-top: 0;
+}
 .setting-row.main-switch {
-    min-height: 56px;
-    padding: 8px 20px;
     border-color: transparent;
-    border-radius: 28px;
     background: var(--plan-bg);
     color: var(--plan-text);
     font-weight: 600;
@@ -4275,6 +4319,13 @@ fieldset > legend.section-title {
     grid-template-columns: repeat(7, 16px);
     gap: 4px;
 }
+/* The columns are days of the week: the last cell is today. */
+.routine-grid .weekday {
+    font-size: 11px;
+    line-height: 14px;
+    text-align: center;
+    color: var(--text-2);
+}
 .routine-grid .cell {
     width: 16px;
     height: 16px;
@@ -4586,9 +4637,10 @@ fieldset > legend.section-title {
 /* The period the strip sums up: a read-out; it is set in the summary's own filter (Wim, 2026-12-17). */
 .stats-period {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     align-self: flex-start;
-    gap: 6px;
+    gap: 0 6px;
     margin-bottom: 2px;
     font-size: 13px;
     color: var(--text-2);

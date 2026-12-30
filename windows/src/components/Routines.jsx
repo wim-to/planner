@@ -937,6 +937,7 @@ function RoutineStats({ routine: r }) {
   const s = streak(r, logs, now, weekStart);
   const rt = rate(r, logs, now, 30, weekStart);
   const cells = grid(r, logs, now);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
   const count = r.repeat === 'count';
   const history = count ? routineHistory(r, logs) : [];
   const past = count ? [] : pastOccurrences(r, logs, now);
@@ -954,6 +955,9 @@ function RoutineStats({ routine: r }) {
         </span>
       </div>
       <div className="routine-grid" role="img" aria-label={t('routines.last4')}>
+        {cells.slice(0, 7).map((c) => (
+          <span key={`w${c.day}`} className="weekday">{weekday.format(parseYMD(c.day))}</span>
+        ))}
         {cells.map((c) => (
           <span key={c.day} className={`cell is-${c.state}`} title={`${fmtDate(parseYMD(c.day), locale)}: ${t(`routines.dayState.${c.state}`)}`} />
         ))}
@@ -964,7 +968,7 @@ function RoutineStats({ routine: r }) {
             <HistoryRow key={l.id} name={nameOf(l)} log={l}>
               <span className="muted small">{t('routines.timesDone', { n: l.count })}</span>
               {canDeleteLog(l) && (
-                <IconButton label={`${t('common.delete')}: ${nameOf(l)}`} className="icon-btn danger" disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
+                <IconButton label={`${t('common.delete')}: ${nameOf(l)}`} disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
                   <Delete16Regular />
                 </IconButton>
               )}
