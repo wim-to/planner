@@ -1786,9 +1786,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
   (every platform) "+N" counts all that is left out on that day. One-day items make room before a bar over several days, which would look wrong gone on one of its days; only where the bars alone are too many one makes room, on the full days only, so no day says "+N" while it has room (Wim, 2026-12-30; the all-day row of Week and 3 dagen too). In the **Planning** and
   **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts) and
-  only as far as it takes to see the first appointment, task or routine, so a taller widget never folds more than a lower
-  one that shows it (Wim, 2026-12-30); with none in reach (today's are over, the next too far down) every all-day event
-  keeps its line. The last line has "+N" and opens the day. Days below that first one don't fold. The Month widget folds them too; the Week widget names them last.
+  so that they take at most a third of it on each day, one line at least (Wim, 2026-12-30: appointments and tasks come first there);
+  less where it takes that to see the first appointment, task or routine. Days that fit whole from the top don't fold, and with
+  no appointment, task or routine in reach (today's are over, the next too far down) every all-day event keeps its line. A taller
+  widget never folds more than a lower one. The last line has "+N" and opens the day. The Month widget folds them too; the Week widget names them last.
 - **Beschikbaar has no sign in the calendar** (Wim, 2026-12-29, every platform): an event or time slot shown as free looks
   like any other; only its details say it.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the

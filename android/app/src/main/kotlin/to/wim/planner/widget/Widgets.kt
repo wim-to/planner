@@ -667,7 +667,7 @@ private fun lineHeight(a: AgendaItem, day: LocalDate, now: Long, scale: Float): 
 
 /**
  * Days with their items under a heading each (today without one), or a line saying nothing is planned. The
- * all-day events fold as far as the visible height asks ([WidgetData.foldToFit]).
+ * all-day events take a part of the visible height, the rest folds ([WidgetData.foldToFit]).
  */
 @Composable
 private fun DayList(all: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
