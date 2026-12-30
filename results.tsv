@@ -1,0 +1,10 @@
+OK	widget-full	placed-5	the widget shows its list after 14 s	widget-full-placed-5.png
+OK	widget-full	refreshed-5	the widget shows its list after 14 s	widget-full-refreshed-5.png
+OK	widget-full	launcher-again-5	the widget shows its list after 12 s	widget-full-launcher-again-5.png
+OK	widget-full	placed-12	the widget shows its list after 19 s	widget-full-placed-12.png
+OK	widget-full	refreshed-12	the widget shows its list after 11 s	widget-full-refreshed-12.png
+OK	widget-full	launcher-again-12	the widget shows its list after 10 s	widget-full-launcher-again-12.png
+OK	widget-full	delivered	Android handed every picture to the launcher	
+OK	health	offline	no offline notice	
+OK	health	crashes	no crash or freeze in logcat	
+OK	health	running	the app still runs	
