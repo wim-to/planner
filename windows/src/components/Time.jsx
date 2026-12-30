@@ -188,7 +188,7 @@ function RunningTimers() {
                 </IconButton>
               )}
               {showArchiveAction && (
-                <IconButton label={t('timer.discard')} className="icon-btn danger" onClick={() => deleteEntry(e)}>
+                <IconButton label={t('timer.discard')} onClick={() => deleteEntry(e)}>
                   <Delete16Regular />
                 </IconButton>
               )}
@@ -261,7 +261,7 @@ function RecentEntries() {
                   </IconButton>
                 )}
                 {showArchiveAction && !isToggl && (
-                  <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(e)}>
+                  <IconButton label={t('common.delete')} onClick={() => deleteEntry(e)}>
                     <Delete16Regular />
                   </IconButton>
                 )}
@@ -337,7 +337,7 @@ function TimeCard({ e, color, showDay = true }) {
           )
         ))}
         {showArchiveAction && (
-          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => (isToggl ? deleteTogglEntry(e) : deleteEntry(e))}>
+          <IconButton label={t('common.delete')} onClick={() => (isToggl ? deleteTogglEntry(e) : deleteEntry(e))}>
             <Delete16Regular />
           </IconButton>
         )}

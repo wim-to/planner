@@ -1267,7 +1267,7 @@
     <string name="group_by_project">Op project</string>
     <string name="group_by_moment">Op moment</string>
     <string name="group_by_category">Op categorie</string>
-    <string name="group_by_day">Per dag</string>
+    <string name="group_by_day">Op dag</string>
     <string name="filter_save_default">Opslaan als standaard</string>
     <string name="filter_drawer">Lijst filteren</string>
     <string name="period_last_month">Vorige maand</string>

@@ -36,8 +36,9 @@ function PeriodLine({ tab }) {
   return (
     <span className="stats-period">
       <CalendarLtr12Regular aria-hidden="true" />
-      <span>{periodLabel(t, period.kind)}</span>
-      {when && <span>{`· ${when}`}</span>}
+      {/* The dot stays with the name, so the days start clean when they go to a second line. */}
+      <span>{periodLabel(t, period.kind)}{when && ' ·'}</span>
+      {when && <span>{when}</span>}
     </span>
   );
 }

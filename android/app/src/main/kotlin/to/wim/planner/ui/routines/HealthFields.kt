@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
@@ -40,7 +43,7 @@ import to.wim.planner.data.model.HcLink
 import to.wim.planner.data.model.HealthLinks
 import to.wim.planner.data.model.Routine
 import to.wim.planner.health.HealthConnect
-import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.SectionTitle
@@ -87,8 +90,9 @@ internal fun HealthFields(r: Routine, onChange: (Routine) -> Unit) {
         )
         if (link == null) return@TileGroup
         val kinds = HealthLinks.KINDS.filter { it == link.kind || HealthConnect.supports(ctx, it) }
-        ChoiceRow(
-            title = stringResource(R.string.hc_what),
+        ChoiceField(
+            label = stringResource(R.string.hc_what),
+            icon = Icons.Outlined.Category,
             value = stringResource(HealthNames.kind(link.kind)),
             options = kinds,
             optionLabel = { stringResource(HealthNames.kind(it)) },
@@ -98,7 +102,6 @@ internal fun HealthFields(r: Routine, onChange: (Routine) -> Unit) {
                     askAll()
                 }
             },
-            selected = link.kind,
         )
         fun set(l: HcLink) = onChange(r.copy(hc = HealthLinks.normalize(l)))
         when (link.kind) {
@@ -127,51 +130,48 @@ internal fun HealthFields(r: Routine, onChange: (Routine) -> Unit) {
                         )
                     }
                 }
-                ChoiceRow(
-                    title = stringResource(R.string.hc_min),
+                ChoiceField(
+                    label = stringResource(R.string.hc_min),
                     value = minutesName(link.min),
                     options = HealthLinks.EXERCISE_MINUTES,
                     optionLabel = { minutesName(it) },
                     onChoose = { set(link.copy(min = it)) },
                     icon = Icons.Outlined.Timer,
-                    selected = link.min,
                 )
             }
-            "mindfulness" -> ChoiceRow(
-                title = stringResource(R.string.hc_min),
+            "mindfulness" -> ChoiceField(
+                label = stringResource(R.string.hc_min),
                 value = minutesName(link.min),
                 options = HealthLinks.MINDFUL_MINUTES,
                 optionLabel = { minutesName(it) },
                 onChoose = { set(link.copy(min = it)) },
                 icon = Icons.Outlined.Timer,
-                selected = link.min,
             )
-            "sleep" -> ChoiceRow(
-                title = stringResource(R.string.hc_min),
+            "sleep" -> ChoiceField(
+                label = stringResource(R.string.hc_min),
                 value = hoursName(link.min),
                 options = HealthLinks.SLEEP_MINUTES,
                 optionLabel = { hoursName(it) },
                 onChoose = { set(link.copy(min = it)) },
                 icon = Icons.Outlined.Timer,
-                selected = link.min,
             )
-            "water" -> ChoiceRow(
-                title = stringResource(R.string.hc_every),
+            "water" -> ChoiceField(
+                label = stringResource(R.string.hc_every),
+                icon = Icons.Outlined.WaterDrop,
                 value = stringResource(R.string.hc_water_counts, link.ml),
                 options = HealthLinks.WATER_ML,
                 optionLabel = { stringResource(R.string.hc_water_counts, it) },
                 onChoose = { set(link.copy(ml = it)) },
-                selected = link.ml,
             )
             "steps" -> {
                 val n = remember { NumberFormat.getIntegerInstance() }
-                ChoiceRow(
-                    title = stringResource(R.string.hc_from),
+                ChoiceField(
+                    label = stringResource(R.string.hc_from),
+                    icon = Icons.AutoMirrored.Outlined.DirectionsWalk,
                     value = stringResource(R.string.hc_steps_day, n.format(link.goal)),
                     options = HealthLinks.STEP_GOALS,
                     optionLabel = { stringResource(R.string.hc_steps_day, n.format(it)) },
                     onChoose = { set(link.copy(goal = it)) },
-                    selected = link.goal,
                 )
             }
         }

@@ -1072,7 +1072,7 @@ function Sidebar() {
     );
 }
 
-/** Under the calendar on a narrow window: the same as a sheet, folded to its head or half open. */
+/** Under the calendar on a narrow window: the same as a sheet, folded to its head (as on the phone, until it is opened) or half open. */
 function Dock() {
     const t = useT();
     // While the month is folded out under the title, the sheet folds down to its head so the whole

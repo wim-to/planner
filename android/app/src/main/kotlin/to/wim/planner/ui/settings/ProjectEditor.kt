@@ -197,8 +197,8 @@ fun NotesEditor(notes: NotesConfig?, vm: PlannerViewModel, notionConnected: Bool
     if (notes != null) {
         NotesConfigEditor(notes, vm, notionConnected, onChange = onChange, onPickDb = { pickNotesDb = true }, onRemove = { onChange(null) })
     } else {
-        FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AddButton(stringResource(R.string.notes_choose), enabled = notionConnected) { pickNotesDb = true }
+        TileGroup {
+            SettingRow(title = stringResource(R.string.notes_choose), icon = Icons.Rounded.Add, onClick = if (notionConnected) ({ pickNotesDb = true }) else null)
         }
     }
     if (pickNotesDb) {
@@ -438,7 +438,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth().padding(CardField),
             )
-            if (!googleConnected) Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!googleConnected) Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = {
@@ -455,7 +455,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
         } else if (loadFailed) {
-            LoadFailed(stringResource(R.string.load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            LoadFailed(stringResource(R.string.load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
         } else {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
         }
@@ -551,10 +551,10 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
         }
         }
         if (failed) {
-            Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { attempt++ }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
         }
-        Text(stringResource(R.string.toggl_read_only), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.toggl_read_only), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -572,7 +572,7 @@ private fun scopeLabel(scope: String) = when (scope) {
 internal fun SourceCard(place: Place?, title: String, subtitle: String?, actions: @Composable () -> Unit, leading: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = AppShapes.Tiles, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Column(Modifier.padding(bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (leading != null) leading() else if (place != null) PlaceIcon(place)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -608,7 +608,7 @@ internal fun SourcesAddMenu(entries: List<Triple<Int, Boolean, () -> Unit>>) {
     }
 }
 
-internal val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+internal val CardField = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 
 @Composable
 private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
@@ -684,7 +684,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
                 )
             }
         } else if (failed) {
-            LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
         } else {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
         }
@@ -854,7 +854,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
         SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
         val sc = schema
         when {
-            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
             sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             else -> {
                 val props = sc.timeProps()
@@ -931,7 +931,7 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
         defs = runCatching { vm.repo.extraInfo(current).defs }.getOrDefault(emptyList())
     }
     fun update(next: List<ExtraProp>) = onChange(t.copy(extraProps = next))
-    Text(stringResource(R.string.extra_title), Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.extra_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
     list.forEachIndexed { i, ep ->
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val names = (listOf(ep.propName) + choices.map { it.name }.filter { n -> list.none { it.propName == n } }).distinct()
@@ -958,7 +958,7 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
             AddButton(stringResource(R.string.extra_add), true) { update(list + ExtraProp(free.first().name, free.first().type)) }
         }
     }
-    if (list.isEmpty() && free.isEmpty()) Text(stringResource(R.string.extra_none_available), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (list.isEmpty() && free.isEmpty()) Text(stringResource(R.string.extra_none_available), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** "Verplicht" beside a field of the time database: the linked task or an extra field. */
@@ -1192,7 +1192,7 @@ private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnec
     ) {
         val sc = schema
         when {
-            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
             sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
             else -> {
                 val none = stringResource(R.string.none)

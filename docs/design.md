@@ -230,6 +230,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   routines have the same ring, done or not (Wim, 2026-12-17: a 20 px task ring beside a 28 px
   routine ring didn't line up); a routine's 16 px icon sits inside it. Phone-width views are buttons
   with Fluent's small radius, no Material pills.
+- Cards, rows and names (visual review, 2026-12-30; guarded by `looks.rule.test.js`). A card's border is the only one: a switch
+  inside a card is a plain row, and a project's own page has no box around it. A field's name has the text's weight; only a
+  sub-heading above several fields is bold. A bin in a row or on a card is neutral, as on the phone; red is for the bin
+  of the open item and for the question that follows. Begin and Einde are beside each other in every form, at every width.
+  A row that opens something lights up as a whole and ends in a chevron. On a phone's width a panel with three buttons
+  shows them without icons, so they fit on one line.
 - The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
   with the same summaries, switches for on and off, the same order of fields), not Material's
   shapes or colours.

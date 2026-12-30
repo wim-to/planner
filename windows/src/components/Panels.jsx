@@ -7,6 +7,7 @@ import {
     Add20Regular,
     ArrowDown16Regular,
     CalendarLtr16Regular,
+    ChevronRight16Regular,
     Circle16Regular,
     TaskListLtr20Regular,
     ArrowUp16Regular,
@@ -2310,16 +2311,16 @@ function EntryTasks({ entry, project }) {
                   .platform.openExternal(`https://www.notion.so/${x.id}`);
     return (
         <Field icon={FIELD_ICON.task} label={t("task.panel")}>
-            <div className="stack" style={{ gap: 2 }}>
+            <div className="list">
                 {linked.map((x) => (
                     <button
                         key={x.id}
                         type="button"
-                        className="btn subtle"
-                        style={{ justifyContent: "flex-start", minWidth: 0 }}
+                        className="list-row list-link"
                         onClick={() => open(x)}
                     >
-                        <span className="ellipsis">{x.title || "…"}</span>
+                        <span className="grow ellipsis">{x.title || "…"}</span>
+                        <ChevronRight16Regular aria-hidden="true" />
                     </button>
                 ))}
             </div>

@@ -4778,3 +4778,13 @@ appointments a day gave 802 KB and Android's log said "Widget host dead"; 12 a d
 the last line, which opens the app. Agenda en taken gives its tasks at most half. The redraw at unlock stays: it costs next
 to nothing and covers a list dropped by the home screen itself. Whether this was all of what Wim saw is only known
 from their phone. Rejected: fewer days for everyone (a quiet two weeks fits whole) and loading rows from a service (it wakes the app on scroll).
+
+## 2026-12-30: Visual review of the app and the website
+
+Report: `docs/audit/2026-12-30-visual/report.md`. The choices in it:
+
+- **On a narrow window the list under the calendar starts folded** (website and a small PC window), as on the phone. Whoever opens it
+  finds it open the next time, on that device.
+- **One border per card, neutral bins in rows** on the PC and website (`docs/design.md`, "Cards, rows and names").
+- **The routine form on the phone uses the rows of the other forms**, without boxed text fields. The settings keep their own row, with the value under the name.
+- **Pictures of every screen** can be made on emulators with one run (`looks`, `docs/testing.md`), for a review like this one.
