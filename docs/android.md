@@ -126,8 +126,8 @@ month days, week numbers) is in `data/model/WidgetData.kt`, unit tested.
 
 A tap on a widget's title opens the app at the matching place (Kalender, Taken, Routines or Tijd;
 `PlaceTargets`). Task and routine rows start with the app's tick circle (`TickBitmaps`,
-`TickMarks`); a routine's ticks at once, a task opens in the app. In Dag and Maand an appointment or
-a time slot is a filled block, a planned task or routine an outlined one (`ItemBlock`). Nu and Tijd show
+`TickMarks`); a routine's ticks at once, a task opens in the app. In Dag and Maand every item is a filled
+block, and an icon tells the kinds apart, as in the app's calendar (`blockTint`, `BlockMark`). Nu and Tijd show
 the timer the timer bar shows (`Toggl.barTimer`), so a running Toggl timer too.
 
 Each widget has its own calendars and projects (`widget/WidgetConfigActivity.kt`, the
