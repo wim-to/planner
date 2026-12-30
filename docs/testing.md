@@ -35,7 +35,7 @@ Unit tests run on the JVM; some bugs only show on a real phone (a quick short fl
 the week of 28 December). For those, `.github/workflows/emulator.yml` ("Emulator tests") starts an
 Android 14 emulator (Pixel 6). It runs **only when started**: Actions → Emulator tests → Run
 workflow on a branch, or a Claude Code session starts it when a change needs a device (see
-`CLAUDE.md`). The whole phone run takes up to an hour; **calendar** under "Run only one part" stops after the calendar's flows. It installs the debug APK and runs
+`CLAUDE.md`). The whole phone run takes up to an hour; **calendar** under "Run only one part" stops after the calendar's flows, **widget** only looks at a Planning widget with two full weeks (a few minutes). It installs the debug APK and runs
 `android/scripts/emulator-flows.sh`, which taps and swipes through the app with `adb` and checks:
 
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
@@ -124,7 +124,7 @@ projects, meetings on every working day, a running timer, a holiday period full 
 around 28 December and another busy all-day week two weeks after today). It is on only while the
 file `files/demo` exists in the app's folder, which only `adb shell run-as to.wim.planner.debug`
 can create; the file may hold options (`theme`, `lang`, `view`, `anchor=YYYY-MM-DD` (the day the app opens on instead of today), `data=empty`,
-`load_ms`, `network=off`: loads fail as offline, so the app shows only what it saved before). Release builds have none of it: `PlannerApp` asks only when `BuildConfig.DEBUG`, and the
+`load_ms`, `busy=12`: that many more appointments a day for two weeks, `network=off`: loads fail as offline, so the app shows only what it saved before). Release builds have none of it: `PlannerApp` asks only when `BuildConfig.DEBUG`, and the
 release source set's `DemoSetup` always answers null. The debug build also has `PinWidgetActivity`, which asks the launcher to place the Dag widget. To try it on a local emulator:
 
 ```bash
@@ -328,6 +328,7 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `WatchCompleteTest` | Voltooien from the watch: ticked off at once when the database has its done status, otherwise the watch asks which one (once for several tasks of one database, again for a status no longer offered), databases that ask different things or a task that can't be ticked off stay on the phone; which watches the phone hands a reminder to (the capable ones, else connected watches that show reminders of their own) |
 | `NewItemTest` (wear/) | A new appointment or task on the watch: the next whole hour as start, the calendar and list chosen last while still offered, the times or whole day sent to the phone, a task with or without a day, the two weeks of days |
 | `WidgetDataTest` | What the Dag, Week, Tijd, Maand and Nu widgets draw, and from what width Agenda en taken goes side by side: timeline blocks and lanes, the hours shown (cut around now), worked time per project and day, the week and month days, week numbers, deadlines per day, recent entries |
+| `WidgetBudgetTest` | A widget's list stops before it gets too heavy for Android to hand to the launcher, however many sizes the launcher keeps: what fits stays whole, the rest is counted, no heading without a line, the first line always shows, long titles weigh more, tasks take at most half beside the agenda |
 | `WidgetWakeTest` | The list widgets (Planning, Agenda en taken) are drawn again at unlock, at most once every two minutes |
 | `DeviceCalendarsTest` | Phone calendars: stable ids, which ones are extra (not already from Google), events from the Calendar Provider (all-day dates, declined), no duplicates; the widgets' coming days next to the app's range |
 | `CalendarOrderTest` | The user's calendar order (`calOrder`): listed calendars first, the rest with your own first; stored only once set |
