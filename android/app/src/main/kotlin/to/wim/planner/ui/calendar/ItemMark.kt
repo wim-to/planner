@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.ui.graphics.vector.ImageVector
+import to.wim.planner.R
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.ItemKind
 import to.wim.planner.data.model.Task
@@ -19,11 +20,17 @@ object ItemMark {
         else -> ItemKind.EVENT
     }
 
-    /** [narrow]: a column of Week or a chip in Maand on a phone, where the title needs the room. A routine's own icon is drawn by [RoutineChip]. */
-    fun icon(kind: ItemKind, narrow: Boolean): ImageVector? = when {
-        !kind.marked(narrow) -> null
-        kind == ItemKind.SLOT -> Icons.AutoMirrored.Outlined.ListAlt
-        kind == ItemKind.TASK -> Icons.Outlined.TaskAlt
-        else -> null
+    /** Also in a narrow column: the fill is the same for all, so only the icon tells. A routine's own icon is drawn by [RoutineChip]. */
+    fun icon(kind: ItemKind): ImageVector? = when (kind) {
+        ItemKind.SLOT -> Icons.AutoMirrored.Outlined.ListAlt
+        ItemKind.TASK -> Icons.Outlined.TaskAlt
+        ItemKind.EVENT, ItemKind.ROUTINE -> null
+    }
+
+    /** What the icon says to a screen reader. */
+    fun label(kind: ItemKind): Int? = when (kind) {
+        ItemKind.SLOT -> R.string.kind_slot
+        ItemKind.TASK -> R.string.kind_task
+        ItemKind.EVENT, ItemKind.ROUTINE -> null
     }
 }

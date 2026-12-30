@@ -362,7 +362,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     val part = a.part(day, model.zone)
     val res = LocalResources.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    val icon = ItemMark.icon(ItemKind.of(a), narrow = false)
+    val icon = ItemMark.icon(ItemKind.of(a))
     val inset = if (icon != null) 24.dp else 0.dp
     val e = a.event
     // The same rules as a block in the day grid: what may move, and which events take tasks.
@@ -390,8 +390,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     }
     Column(
         Modifier.fillMaxWidth().heightIn(min = (if (a.allDay || part != null) ScheduleItemSize.ALL_DAY else maxOf(48, ScheduleItemSize.height((a.end - a.start) / Dates.MINUTE))).dp)
-            // A planned task is outlined, as in every other view (Wim, 2026-12-18); events and slots are filled.
-            .then(if (a.task != null) Modifier.plannedLook(color, calendarTones().panel, shape) else Modifier.clip(shape).background(blockFill(color)))
+            .itemLook(blockFill(color), shape)
             .then(outline)
             .then(if (takes) Modifier.onGloballyPositioned {
                 hostSpot[0] = it
@@ -409,7 +408,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, tint = blockAccent(color), modifier = Modifier.size(16.dp))
+                Icon(icon, ItemMark.label(ItemKind.of(a))?.let { stringResource(it) }, tint = blockAccent(color), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
             }
             Text(

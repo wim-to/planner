@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { dayBlocks, scheduleDays } from './planning.js';
 import { weekLayout } from './monthCells.js';
 import { calendarRank, compareBlocks, coversDay, isLocation, isNote, isWhole } from './wholeDay.js';
-import { itemKind, markOf } from './itemKind.js';
+import { itemKind, marked } from './itemKind.js';
 import { dotColorsByDay } from './dayDots.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -68,9 +68,7 @@ test('the rank follows the order of the calendars in Settings', () => {
 });
 
 test('only what must be told apart from an appointment gets an icon', () => {
-  const mark = (b) => markOf(itemKind(b));
-  for (const kind of ['event', 'meeting', 'away', 'focus', 'location']) assert.equal(mark({ type: 'event', kind }), null, kind);
-  assert.equal(mark({ type: 'event', kind: 'slot' }), 'always');
-  assert.equal(mark({ type: 'routine' }), 'always');
-  assert.equal(mark({ type: 'task' }), 'room');
+  const mark = (b) => marked(itemKind(b));
+  for (const kind of ['event', 'meeting', 'away', 'focus', 'location']) assert.equal(mark({ type: 'event', kind }), false, kind);
+  for (const b of [{ type: 'event', kind: 'slot' }, { type: 'routine' }, { type: 'task' }]) assert.equal(mark(b), true, b.type);
 });

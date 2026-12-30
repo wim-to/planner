@@ -57,7 +57,7 @@ import {
     inSlotWindow,
 } from "../lib/planning.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import { isAllDayEvent, itemKind, markOf } from "../lib/itemKind.js";
+import { isAllDayEvent, itemKind, marked } from "../lib/itemKind.js";
 import { calendarRank, compareBlocks, isLocation, isWhole } from "../lib/wholeDay.js";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
 import { afterTouch, swallowTouchEnd } from "../lib/dragHold.js";
@@ -364,13 +364,13 @@ export function eventTitle(ev, t) {
 /** Every kind icon 14 px: Fluent draws an icon at its own size (16 or 20) whatever its font size. */
 const KIND_ICON = { fontSize: 14, width: 14, height: 14, flex: "none" };
 
-/** The icon before an item's title, one rule in every view (lib/itemKind.js): a narrow place drops a task's tick (index.css). */
+/** The icon before an item's title, one rule in every view (lib/itemKind.js), however narrow the place. */
 function markIcon(block) {
     const kind = itemKind(block);
-    const mark = markOf(kind);
-    if (!mark || kind === "routine") return null;
+    // A routine draws its own (RoutineCalendar.jsx).
+    if (!marked(kind) || kind === "routine") return null;
     const Icon = kind === "slot" ? TaskListLtr20Regular : CheckmarkCircle16Regular;
-    return <Icon className={mark === "always" ? "kind-icon keep" : "kind-icon"} style={KIND_ICON} aria-hidden="true" />;
+    return <Icon className="kind-icon" style={KIND_ICON} aria-hidden="true" />;
 }
 
 /**
@@ -990,7 +990,7 @@ function ItemChip({ block, drag, firstDay, span }) {
             type="button"
             onContextMenu={ctx.props.onContextMenu}
             onKeyDown={ctx.props.onKeyDown}
-            className={`chip-ev${block.type === "task" ? " planned" : ""}`}
+            className="chip-ev"
             style={{ "--c": colors.blockColor(block) }}
             onPointerDown={(e) => {
                 if (!movable) return;
@@ -1557,7 +1557,7 @@ function Block({ block, day, hourH, snap }) {
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
             style={wraps ? { ...style, "--title-lines": titleLines(style.height) } : style}
             role="group"
             aria-label={title}
@@ -2353,7 +2353,7 @@ function ScheduleEntry({ block, day, t }) {
         <button
             type="button"
             ref={ref}
-            className={`sched-item${slim ? " whole" : ""}${isTask ? " planned" : ""}${listOk ? " takes-tasks" : ""}`}
+            className={`sched-item${slim ? " whole" : ""}${listOk ? " takes-tasks" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 minHeight: scheduleItemHeight(
