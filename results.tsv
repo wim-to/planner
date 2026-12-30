@@ -1,0 +1,10 @@
+OK	gallery	light	38 pictures in 159 s	light-planning-366x326.png
+OK	gallery	dark	38 pictures in 101 s	dark-planning-366x326.png
+OK	gallery	large	38 pictures in 88 s	large-planning-366x326.png
+OK	gallery	idle	38 pictures in 260 s	idle-planning-366x326.png
+OK	gallery	busy	38 pictures in 107 s	busy-planning-366x326.png
+OK	gallery	empty	38 pictures in 79 s	empty-planning-366x326.png
+OK	gallery	errors	no widget came out empty or was late	
+OK	health	offline	no offline notice	
+OK	health	crashes	no crash or freeze in logcat	
+OK	health	running	the app still runs	
